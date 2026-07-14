@@ -343,7 +343,8 @@ public final class AppLayer: ObservableObject {
     /// 2. 去除重复的 [model_providers.*] 段落（保留第一个，丢弃后续重复的）。
     private static func sanitizeConfigTOML(_ toml: String) -> String {
         let rootKeyPrefixes: Set<String> = [
-            "model_reasoning_effort", "approval_policy", "approvals_reviewer",
+            "model_reasoning_effort", "model_reasoning_summary", "model_verbosity",
+            "personality", "approval_policy", "approvals_reviewer",
             "sandbox_mode", "model_provider", "model ", "disable_response_storage",
             "experimental_bearer_token", "notify ",
         ]

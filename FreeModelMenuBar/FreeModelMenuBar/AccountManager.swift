@@ -75,8 +75,11 @@ struct ProviderSpec {
     let defaultModel: String          // router 默认 model
     let routeModel: String            // router 默认 route model
     let displayNamePrefix: String     // 账号默认名 / 显示名
+    let recommendedConcurrency: Int   // 推荐 maxConcurrency（0 = 无限制）
+    let recommendedMinIntervalMs: Int // 推荐 minIntervalMs（0 = 无限制）
 
     static let all: [String: ProviderSpec] = [
+        // FreeModel：聚合代理，限速较宽松。并发 3 + 间隔 300ms 平衡吞吐与安全。
         "freemodel": ProviderSpec(
             providerID: "freemodel",
             apiBaseURL: "https://api.freemodel.dev",
@@ -84,8 +87,11 @@ struct ProviderSpec {
             upstreamBaseURL: "https://api.freemodel.dev/v1/chat/completions",
             defaultModel: "codex-mini",
             routeModel: "codex-mini",
-            displayNamePrefix: "FreeModel"
+            displayNamePrefix: "FreeModel",
+            recommendedConcurrency: 3,
+            recommendedMinIntervalMs: 300
         ),
+        // DeepSeek：免费 tier 60 RPM（1 次/秒）。并发 2 允许 1 个流式 + 1 个快速调用，间隔 1000ms 确保不超 RPM。
         "deepseek": ProviderSpec(
             providerID: "deepseek",
             apiBaseURL: "https://api.deepseek.com",
@@ -93,8 +99,11 @@ struct ProviderSpec {
             upstreamBaseURL: "https://api.deepseek.com/v1/chat/completions",
             defaultModel: "deepseek-chat",
             routeModel: "codex-mini",
-            displayNamePrefix: "DeepSeek"
+            displayNamePrefix: "DeepSeek",
+            recommendedConcurrency: 2,
+            recommendedMinIntervalMs: 1000
         ),
+        // OpenRouter：免费模型 ~20 RPM（3 秒/次）。并发 1 + 间隔 3000ms 严格限流，避免 429。
         "openrouter": ProviderSpec(
             providerID: "openrouter",
             apiBaseURL: "https://openrouter.ai/api/v1",
@@ -102,8 +111,11 @@ struct ProviderSpec {
             upstreamBaseURL: "https://openrouter.ai/api/v1/chat/completions",
             defaultModel: "deepseek/deepseek-v4-flash:free",
             routeModel: "codex-mini",
-            displayNamePrefix: "OpenRouter"
+            displayNamePrefix: "OpenRouter",
+            recommendedConcurrency: 1,
+            recommendedMinIntervalMs: 3000
         ),
+        // ModelScope：中等限速。并发 2 + 间隔 1000ms 安全余量。
         "modelscope": ProviderSpec(
             providerID: "modelscope",
             apiBaseURL: "https://api-inference.modelscope.cn",
@@ -111,7 +123,9 @@ struct ProviderSpec {
             upstreamBaseURL: "https://api-inference.modelscope.cn/v1/chat/completions",
             defaultModel: "ZhipuAI/GLM-5.1",
             routeModel: "codex-mini",
-            displayNamePrefix: "ModelScope"
+            displayNamePrefix: "ModelScope",
+            recommendedConcurrency: 2,
+            recommendedMinIntervalMs: 1000
         ),
     ]
 
@@ -212,20 +226,17 @@ struct ProviderAccount: Codable, Equatable, Identifiable {
     }
 
     var activeRouterSettings: RouterSettings {
-        let upstreamURL: String
-        let model: String
-
         let preset = ProviderSpec.preset(for: providerID)
-        upstreamURL = preset.upstreamBaseURL
-        model = preset.defaultModel
 
         return routerSettings ?? RouterSettings(
             enabled: false,
             port: 38440,
-            upstreamBaseURL: upstreamURL,
+            upstreamBaseURL: preset.upstreamBaseURL,
             routeModel: preset.routeModel,
-            defaultModel: model,
+            defaultModel: preset.defaultModel,
             supportsStreaming: true,
+            maxConcurrency: preset.recommendedConcurrency,
+            minIntervalMs: preset.recommendedMinIntervalMs,
             failoverEnabled: true
         )
     }

@@ -22,6 +22,8 @@ enum ProviderPreset: String, CaseIterable, Identifiable {
         let routerUpstream: String
         let defaultModel: String
         let routeModel: String
+        let recommendedConcurrency: Int
+        let recommendedMinIntervalMs: Int
     }
 
     var providerID: String {
@@ -40,7 +42,9 @@ enum ProviderPreset: String, CaseIterable, Identifiable {
             dashboardURL: spec.dashboardURL,
             routerUpstream: spec.upstreamBaseURL,
             defaultModel: spec.defaultModel,
-            routeModel: spec.routeModel
+            routeModel: spec.routeModel,
+            recommendedConcurrency: spec.recommendedConcurrency,
+            recommendedMinIntervalMs: spec.recommendedMinIntervalMs
         )
     }
 }
@@ -295,6 +299,11 @@ struct RouterSettingsView: View {
                         .textFieldStyle(.roundedBorder)
                 }
             }
+            Text("提示: 切换预设时自动填入推荐值。FreeModel(3/300ms) · DeepSeek(2/1000ms) · OpenRouter(1/3000ms) · ModelScope(2/1000ms)"
+                 )
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .padding(.top, 2)
 
             // Toggle 行
             HStack(spacing: 20) {
@@ -393,6 +402,8 @@ struct RouterSettingsView: View {
         editing.routeModel = cfg.routeModel
         editing.streaming = true
         editing.failoverEnabled = true
+        editing.maxConcurrency = String(cfg.recommendedConcurrency)
+        editing.minIntervalMs = String(cfg.recommendedMinIntervalMs)
         saveRouterSettings()
         loadFromAccount()
     }
