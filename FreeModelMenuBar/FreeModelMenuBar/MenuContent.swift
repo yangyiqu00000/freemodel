@@ -60,21 +60,21 @@ struct MenuContent: View {
             if accountManager.activeAccount == nil {
                 noAccountView
             } else if !balanceManager.isConfigured {
-                // 未配置状态
+                // 未配置 API Key
                 unconfiguredView
-            } else if let balance = balanceManager.balanceInfo {
-                // 已配置且有余额数据
-                balanceDetailView(balance: balance)
-            } else if balanceManager.isLoading {
-                // 加载中
-                loadingView
-            } else {
-                // 有错误
-                errorView
+            } else if balanceManager.hasBalanceQuery {
+                // 已配置余额查询端点
+                if let balance = balanceManager.balanceInfo {
+                    balanceDetailView(balance: balance)
+                } else if balanceManager.isLoading {
+                    loadingView
+                } else {
+                    errorView
+                }
             }
 
-            // 本地路由卡片 (如果账号支持 API Key 查询或者开启了路由)
-            if let account = accountManager.activeAccount, account.queryMode == .apiKey || account.activeRouterSettings.enabled {
+            // 本地路由卡片（有活跃账号时始终显示）
+            if let account = accountManager.activeAccount {
                 sectionDivider()
                 routerStatusCard(account: account)
             }
@@ -187,37 +187,18 @@ struct MenuContent: View {
 
     private var unconfiguredView: some View {
         VStack(spacing: Spacing.relaxed) {
-            if let account = accountManager.activeAccount {
-                if account.queryMode == .dashboard {
-                    Image(systemName: "person.crop.circle.badge.exclamationmark")
-                        .font(.app(.displayNumber))
-                        .foregroundStyle(.orange)
+            Image(systemName: "key.fill")
+                .font(.app(.displayNumber))
+                .foregroundStyle(.orange)
 
-                    Text("尚未登录控制台")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
+            Text("尚未配置 API Key")
+                .font(.subheadline)
+                .fontWeight(.medium)
 
-                    Text("点击「设置」为当前账号登录 FreeModel 控制台")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                } else {
-                    Image(systemName: "key.fill")
-                        .font(.app(.displayNumber))
-                        .foregroundStyle(.orange)
-
-                    Text("尚未配置 API Key")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-
-                    Text("点击「设置」输入并保存您的 API Key")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-            } else {
-                noAccountView
-            }
+            Text("点击「设置」输入并保存您的 API Key")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
         .padding(Spacing.section)
     }
@@ -421,19 +402,12 @@ private struct AccountMenuRow: View {
                     Text(account.displayName)
                         .lineLimit(1)
                         .fontWeight(isActive ? .semibold : .regular)
-                    switch account.queryMode {
-                    case .dashboard:
-                        Text(account.hasDashboardSession ? "已保存控制台登录态" : "未登录控制台")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    case .apiKey:
-                        Text(account.hasAPIKey ? "已保存 API Key" : "未配置 API Key")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(account.hasAPIKey ? "已保存 API Key" : "未配置 API Key")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if let balance {
+                if account.hasBalanceQuery, let balance {
                     Text(balance.remainingFormatted)
                         .font(.caption)
                         .foregroundStyle(balance.isLow ? .orange : .green)

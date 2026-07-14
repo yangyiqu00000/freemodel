@@ -16,7 +16,7 @@ func routerBaseURL(_ port: Int) -> String {
     "http://127.0.0.1:\(port)/v1"
 }
 
-enum RouterStatus: String, Codable, CaseIterable {
+enum RouterStatus: String, Codable {
     case off = "已关闭"
     case starting = "启动中..."
     case running = "运行中"

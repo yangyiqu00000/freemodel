@@ -49,8 +49,6 @@
 				<string>fileAccountManager</string>
 				<string>fileAppKeychainStore</string>
 				<string>fileBalanceManager</string>
-				<string>fileDashboardParser</string>
-				<string>fileWebLoginWindowController</string>
 				<string>fileMenuContent</string>
 				<string>fileSettingsView</string>
 				<string>fileSettingsWindowController</string>
@@ -73,7 +71,6 @@
 				<string>fileTOMLValue</string>
 				<string>fileCodexConfigFile</string>
 				<string>fileConfigLayer</string>
-				<string>fileProviderConfigCodec</string>
 				<string>fileProvider</string>
 				<string>fileProviderCatalogStore</string>
 				<string>fileProviderLayer</string>
@@ -190,7 +187,7 @@
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.freemodel.menubar</string>
 				<key>PRODUCT_NAME</key>
-				<string>$(TARGET_NAME)</string>
+				<string>FreeModel</string>
 				<key>SWIFT_EMIT_LOC_STRINGS</key>
 				<string>YES</string>
 				<key>SWIFT_VERSION</key>
@@ -251,7 +248,7 @@
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.freemodel.menubar</string>
 				<key>PRODUCT_NAME</key>
-				<string>$(TARGET_NAME)</string>
+				<string>FreeModel</string>
 				<key>SWIFT_EMIT_LOC_STRINGS</key>
 				<string>YES</string>
 				<key>SWIFT_VERSION</key>
@@ -284,8 +281,6 @@
 				<string>buildFileAccountManager</string>
 				<string>buildFileAppKeychainStore</string>
 				<string>buildFileBalanceManager</string>
-				<string>buildFileDashboardParser</string>
-				<string>buildFileWebLoginWindowController</string>
 				<string>buildFileMenuContent</string>
 				<string>buildFileSettingsView</string>
 				<string>buildFileSettingsWindowController</string>
@@ -308,7 +303,6 @@
 				<string>buildFileTOMLValue</string>
 				<string>buildFileCodexConfigFile</string>
 				<string>buildFileConfigLayer</string>
-				<string>buildFileProviderConfigCodec</string>
 				<string>buildFileProvider</string>
 				<string>buildFileProviderCatalogStore</string>
 				<string>buildFileProviderLayer</string>
@@ -464,53 +458,6 @@
 			<key>fileRef</key>
 			<string>fileBalanceManager</string>
 		</dict>
-
-		<key>fileDashboardParser</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>FreeModelDashboardParser.swift</string>
-			<key>path</key>
-			<string>FreeModelDashboardParser.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileDashboardParser</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileDashboardParser</string>
-		</dict>
-
-		<key>fileWebLoginWindowController</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>FreeModelWebLoginWindowController.swift</string>
-			<key>path</key>
-			<string>FreeModelWebLoginWindowController.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileWebLoginWindowController</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileWebLoginWindowController</string>
-		</dict>
-
 
 		<key>fileMenuContent</key>
 		<dict>
@@ -1062,29 +1009,6 @@
 			<string>fileConfigLayer</string>
 		</dict>
 
-		<key>fileProviderConfigCodec</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>ProviderConfigCodec.swift</string>
-			<key>path</key>
-			<string>CodexInjector/ConfigLayer/ProviderConfigCodec.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileProviderConfigCodec</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileProviderConfigCodec</string>
-		</dict>
-
 		<key>fileProvider</key>
 		<dict>
 			<key>isa</key>
@@ -1146,6 +1070,7 @@
 			<key>sourceTree</key>
 			<string>&lt;group&gt;</string>
 		</dict>
+		
 		<key>buildFileProviderLayer</key>
 		<dict>
 			<key>isa</key>
@@ -1325,7 +1250,7 @@
 			<key>includeInIndex</key>
 			<string>0</string>
 			<key>path</key>
-			<string>FreeModelMenuBar.app</string>
+			<string>FreeModel.app</string>
 			<key>sourceTree</key>
 			<string>BUILT_PRODUCTS_DIR</string>
 		</dict>

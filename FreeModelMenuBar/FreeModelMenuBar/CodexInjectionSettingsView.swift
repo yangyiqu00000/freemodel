@@ -42,7 +42,6 @@ struct CodexInjectionSettingsView: View {
                 emptyState
             }
         }
-        .task { await appLayer.refresh() }
     }
 
     // MARK: - 主内容

@@ -5,7 +5,7 @@ struct LogsConsoleView: View {
     @ObservedObject var accountManager: AccountManager
 
     @State private var logsClearedToast: String?
-    @State private var toastTask: Task<Void, Never>?
+    @StateObject private var toastState = ToastState()
 
     var body: some View {
         logsHeader
@@ -171,7 +171,7 @@ struct LogsConsoleView: View {
         let count = routerManager.logs.count
         routerManager.logs.removeAll()
         let message = count == 0 ? "当前无日志" : "已清除 \(count) 条日志"
-        showToast(message, at: $logsClearedToast)
+        toastState.showToast(message, at: $logsClearedToast)
     }
 
     private func copyAllLogs() {
@@ -192,10 +192,5 @@ struct LogsConsoleView: View {
             mainLog += " - Err: \(error)"
         }
         return mainLog
-    }
-
-    private func showToast<T: Equatable>(_ value: T?, at binding: Binding<T?>, seconds: Double = 3.0) {
-        toastTask?.cancel()
-        toastTask = scheduleToastDismiss(value: value, binding: binding, seconds: seconds)
     }
 }

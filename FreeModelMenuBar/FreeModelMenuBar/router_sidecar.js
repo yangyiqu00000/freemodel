@@ -8,8 +8,66 @@
 
 const http = require('http');
 const https = require('https');
-const url = require('url');
-const { StringDecoder } = require('string_decoder');
+
+// ── Keep-Alive Agents ──
+// 复用 TCP/TLS 连接，减少握手次数，降低 "decryption failed or bad record mac" 等偶发 TLS 错误。
+const httpAgent = new http.Agent({
+    keepAlive: true,
+    keepAliveMsecs: 30000,
+    maxSockets: 10,
+    maxFreeSockets: 5,
+    timeout: 300000,
+});
+const httpsAgent = new https.Agent({
+    keepAlive: true,
+    keepAliveMsecs: 30000,
+    maxSockets: 10,
+    maxFreeSockets: 5,
+    timeout: 300000,
+    // 容忍偶发的 TLS 中断：不拒绝自签名证书但仍验证默认 CA
+    rejectUnauthorized: true,
+});
+
+// ── 全局异常守护 ──
+// 防止单个请求的未捕获异常导致整个 sidecar 崩溃。
+process.on('uncaughtException', (err) => {
+    console.error(JSON.stringify({
+        time: new Date().toTimeString().split(' ')[0],
+        method: 'SYS', path: '', status: 500, duration: 0,
+        model: '', upstream: '',
+        error: `[Proxy] uncaughtException: ${err.message}\n${err.stack || ''}`
+    }));
+});
+process.on('unhandledRejection', (reason, promise) => {
+    console.error(JSON.stringify({
+        time: new Date().toTimeString().split(' ')[0],
+        method: 'SYS', path: '', status: 500, duration: 0,
+        model: '', upstream: '',
+        error: `[Proxy] unhandledRejection: ${reason}`
+    }));
+});
+
+// ── 优雅关闭 ──
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(JSON.stringify({
+        time: new Date().toTimeString().split(' ')[0],
+        method: 'SYS', path: '', status: 200, duration: 0,
+        model: '', upstream: '',
+        error: `[Proxy] 收到 ${signal}，开始优雅关闭...`
+    }));
+    server.close(() => {
+        httpAgent.destroy();
+        httpsAgent.destroy();
+        process.exit(0);
+    });
+    // 5 秒后强制退出
+    setTimeout(() => process.exit(1), 5000).unref();
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 // Environment Variables & Mutable Configuration
 const PORT = parseInt(process.env.PORT || '38440', 10);
@@ -44,6 +102,8 @@ const CONFIG = {
     listenRetryDelayMs: parseInt(process.env.PROXY_LISTEN_RETRY_MS || '500', 10),
     stdinCloseThresholdMs: parseInt(process.env.PROXY_STDIN_CLOSE_THRESHOLD_MS || '200', 10),
     streamInactivityTimeoutMs: parseInt(process.env.PROXY_STREAM_TIMEOUT_MS || '60000', 10),
+    maxBodySize: parseInt(process.env.PROXY_MAX_BODY_SIZE || '10485760', 10), // 10 MB
+    maxQueueSize: parseInt(process.env.PROXY_MAX_QUEUE_SIZE || '100', 10),
 };
 
 // ── Protocol Adapter Registry ──
@@ -129,6 +189,13 @@ if (require.main === module) {
 }
 
 function enqueue(item) {
+    if (queue.length >= CONFIG.maxQueueSize) {
+        // 队列已满，直接拒绝请求
+        try {
+            sendJSONError(item.res, 503, 'Server busy: request queue full', 'queue_full', 503);
+        } catch (_) {}
+        return;
+    }
     queue.push(item);
     processQueue();
 }
@@ -1258,7 +1325,8 @@ function dispatchWithFailover(candidates, candidateIndex, chatPayload, stream, r
         path: parsedTargetUrl.pathname + parsedTargetUrl.search,
         method: 'POST',
         headers: headers,
-        timeout: 300000
+        timeout: 300000,
+        agent: isHttps ? httpsAgent : httpAgent,
     };
 
     let streamEnded = false;
@@ -1365,15 +1433,36 @@ function dispatchWithFailover(candidates, candidateIndex, chatPayload, stream, r
     upstreamReq.on('error', (err) => {
         if (streamEnded) return;
         streamEnded = true;
-        if (candidateIndex + 1 < candidates.length) {
+
+        // 判断是否为可重试的瞬态网络/TLS 错误
+        const isTransient = err.code === 'ECONNRESET' ||
+            err.code === 'ECONNREFUSED' ||
+            err.code === 'EPIPE' ||
+            err.code === 'ETIMEDOUT' ||
+            err.code === 'ENOTFOUND' ||
+            err.code === 'EAI_AGAIN' ||
+            (err.message && err.message.includes('decryption failed')) ||
+            (err.message && err.message.includes('bad record mac')) ||
+            (err.message && err.message.includes('tls')) ||
+            (err.message && err.message.includes('SSL')) ||
+            (err.message && err.message.includes('socket hang up'));
+
+        if (isTransient && candidateIndex + 1 < candidates.length) {
             console.log(JSON.stringify({
                 time: new Date().toTimeString().split(' ')[0],
-                method: "SYS",
-                path: "",
-                status: 200,
-                duration: 0,
-                model: "",
-                upstream: "",
+                method: "SYS", path: "", status: 200, duration: 0,
+                model: "", upstream: "",
+                error: `[Proxy] 渠道 ${candidate.id} 网络错误 (${err.code || err.message})，正在自动尝试备用渠道...`
+            }));
+            res.off('close', clientCloseHandler);
+            // 销毁可能残留的 socket，防止 keep-alive 池复用坏连接
+            if (upstreamReq.socket) upstreamReq.socket.destroy();
+            dispatchWithFailover(candidates, candidateIndex + 1, chatPayload, stream, res, req, parsedUrl, start, routeModel, onFinish, 502, err.message, candidate.model, protocol, reqBody);
+        } else if (candidateIndex + 1 < candidates.length) {
+            console.log(JSON.stringify({
+                time: new Date().toTimeString().split(' ')[0],
+                method: "SYS", path: "", status: 200, duration: 0,
+                model: "", upstream: "",
                 error: `[Proxy] 渠道 ${candidate.id} 连接失败 (${err.message})，正在自动尝试备用渠道...`
             }));
             res.off('close', clientCloseHandler);
@@ -1450,8 +1539,16 @@ const server = http.createServer((req, res) => {
     // POST /v1/responses
     if (req.method === 'POST' && parsedUrl.pathname === '/v1/responses') {
         let bodyData = '';
+        let bodyTooLarge = false;
         req.on('data', chunk => {
+            if (bodyTooLarge) return;
             bodyData += chunk;
+            if (bodyData.length > CONFIG.maxBodySize) {
+                bodyTooLarge = true;
+                sendJSONError(res, 413, 'Request body too large (max ' + CONFIG.maxBodySize + ' bytes)', 'request_too_large', 413);
+                logRequest('POST', parsedUrl.pathname, 413, Date.now() - start, ROUTE_MODEL, UPSTREAM_MODEL, 'Body too large');
+                req.destroy();
+            }
         });
 
         req.on('end', async () => {
@@ -1685,24 +1782,14 @@ module.exports = {
     detectProtocol,
     buildAnthropicPayload,
     convertAnthropicToResponses,
-    processAnthropicStream,
     normalizeUsage,
     normalizeResponsesTool,
     normalizeToolChoice,
     repairToolCallMessageOrder,
     isFailoverableStatus,
-    isDeepseekOrReasoningModel,
     makeMessageItem,
     makeFunctionCallItem,
     makeOutputTextPart,
     makeResponseObject,
     makeToolMessage,
-    rememberReasoningContent,
-    rememberToolResult,
-    sendJSONError,
-    logRequest,
-    enqueue,
-    PORT,
-    ROUTE_MODEL,
-    UPSTREAM_MODEL,
 };

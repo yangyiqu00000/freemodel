@@ -36,6 +36,17 @@ struct AccountSettingsView: View {
     @State private var apiKeyInput: String = ""
     @State private var showAPIKey: Bool = false
     @State private var isTesting: Bool = false
+    @State private var balanceQueryURLInput: String = ""
+    @State private var initialBalanceQueryURL: String = ""
+    @State private var selectedRefreshInterval: TimeInterval = 300
+
+    private let refreshOptions: [(String, TimeInterval)] = [
+        ("1 分钟", 60),
+        ("5 分钟", 300),
+        ("10 分钟", 600),
+        ("30 分钟", 1800),
+        ("1 小时", 3600)
+    ]
 
     @ViewBuilder
     var body: some View {
@@ -53,16 +64,14 @@ struct AccountSettingsView: View {
         sectionHeader("账号", systemImage: "person.text.rectangle", statusColor: accountHeaderStatusColor(account))
         sectionVStack {
             accountDetails(account)
-            queryModeSection(account)
-            linksSection(account)
         }
 
         sectionDivider()
 
         sectionHeader("连接", systemImage: "link", statusColor: connectionHeaderStatusColor(account))
         sectionVStack {
-            dashboardSection(account)
             apiKeySection(account)
+            balanceQueryURLSection(account)
         }
 
         sectionDivider()
@@ -125,54 +134,97 @@ struct AccountSettingsView: View {
             }
             HStack(spacing: Spacing.standard) {
                 tag("平台: \(account.displayProviderName)", systemImage: "server.rack")
-                tag(account.hasDashboardSession ? "控制台已登录" : "控制台未登录", systemImage: account.hasDashboardSession ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 if account.hasAPIKey {
                     tag("已保存 API Key", systemImage: "key.fill")
+                }
+                if account.hasBalanceQuery {
+                    tag("已配置余额查询", systemImage: "magnifyingglass.circle.fill")
                 }
             }
         }
         .sectionPanel()
     }
 
-    private func dashboardSection(_ account: ProviderAccount) -> some View {
+    private func balanceQueryURLSection(_ account: ProviderAccount) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("控制台登录", systemImage: "person.crop.circle.badge.checkmark")
+            Label("余额查询端点", systemImage: "magnifyingglass.circle.fill")
                 .font(.headline)
 
-            Text("每个账号会单独保存 FreeModel 控制台登录态；切换账号后刷新只使用该账号的 cookies。")
+            Text("填入 API 余额查询端点路径（如 /user/balance 或 /api/v1/auth/key），保存后将自动通过 API Key 查询余额。留空则不查询余额。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: Spacing.tight) {
+                    Text("余额查询 URL")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if balanceQueryURLInput.trimmingCharacters(in: .whitespacesAndNewlines) != initialBalanceQueryURL {
+                        Image(systemName: "circle.dashed")
+                            .foregroundStyle(.orange)
+                            .imageScale(.small)
+                        Text("未保存")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                TextField("如: /user/balance", text: $balanceQueryURLInput)
+                    .textFieldStyle(.roundedBorder)
+            }
+
             HStack(spacing: Spacing.relaxed) {
-                Button("登录当前账号") {
-                    FreeModelWebLoginWindowController.shared.openLogin(
-                        balanceManager: balanceManager,
-                        accountManager: accountManager
-                    )
+                Button("保存") {
+                    let trimmed = balanceQueryURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    accountManager.updateBalanceQueryURL(trimmed.isEmpty ? nil : trimmed, for: account.id)
+                    initialBalanceQueryURL = balanceQueryURLInput
+                    if !trimmed.isEmpty {
+                        Task { await balanceManager.fetchBalance() }
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
                 .uniformButtonHeight()
 
-                Button("刷新余额") {
-                    Task { await balanceManager.fetchBalance() }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .uniformButtonHeight()
-                .disabled(balanceManager.isLoading)
+                if account.hasBalanceQuery {
+                    Button("刷新余额") {
+                        Task { await balanceManager.fetchBalance() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .uniformButtonHeight()
+                    .disabled(balanceManager.isLoading)
 
-                Button(role: .destructive) {
-                    accountManager.clearCookies(for: account.id)
-                    accountManager.clearBalance(for: account.id)
-                    balanceManager.syncFromActiveAccount()
-                } label: {
-                    Text("清除登录态")
+                    Button(role: .destructive) {
+                        accountManager.updateBalanceQueryURL(nil, for: account.id)
+                        accountManager.clearBalance(for: account.id)
+                        balanceManager.syncFromActiveAccount()
+                        balanceQueryURLInput = ""
+                        initialBalanceQueryURL = ""
+                    } label: {
+                        Text("清除")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .uniformButtonHeight()
+                    .tint(.red)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-                .uniformButtonHeight()
-                .tint(.red)
+            }
+
+            if account.hasBalanceQuery {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("自动刷新频率")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Picker("刷新频率", selection: $selectedRefreshInterval) {
+                        ForEach(refreshOptions, id: \.1) { label, interval in
+                            Text(label).tag(interval)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: selectedRefreshInterval) { newValue in
+                        accountManager.updateRefreshInterval(newValue, for: account.id)
+                    }
+                }
             }
 
             if let balance = account.lastBalance {
@@ -206,7 +258,7 @@ struct AccountSettingsView: View {
                 .id("apiKeyAnchor")
                 .font(.headline)
 
-            Text("API Key 按账号单独保存，可用于当前账号的余额查询和本地 Responses 路由代理。测试连接成功后会自动保存。")
+            Text("API Key 按账号单独保存，用于本地 Responses 路由代理和余额查询。测试连接成功后会自动保存。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -287,63 +339,6 @@ struct AccountSettingsView: View {
         .sectionPanel()
     }
 
-    private func linksSection(_ account: ProviderAccount) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("快捷链接", systemImage: "link")
-                .font(.headline)
-
-            HStack(spacing: Spacing.relaxed) {
-                Button("打开 \(account.displayProviderName) 控制面板") {
-                    openURL(account.dashboardURL)
-                }
-                .buttonStyle(.bordered)
-
-                Button("API 文档") {
-                    openURL(account.docURLString)
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .sectionPanel()
-    }
-
-    private func queryModeSection(_ account: ProviderAccount) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("查询额度方式", systemImage: "magnifyingglass.circle.fill")
-                .font(.headline)
-
-            Picker("查询模式", selection: Binding(
-                get: { account.queryMode },
-                set: { newValue in
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        accountManager.updateQueryMode(newValue, for: account.id)
-                    }
-                }
-            )) {
-                ForEach(QueryMode.allCases, id: \.self) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            ZStack(alignment: .topLeading) {
-                if account.queryMode == .dashboard {
-                    Text("网页控制台模式：通过内置网页登录 FreeModel 并截获其会话 Cookie 刷新余额。这是最推荐、最稳定的方式。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .transition(.opacity)
-                } else {
-                    Text("API Key 模式：直接请求 OpenAI 兼容的余额接口进行额度获取。支持自定义 API Base URL。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeInOut(duration: 0.18), value: account.queryMode)
-        }
-        .sectionPanel()
-    }
-
     private func testConnection() {
         isTesting = true
         apiKeyStatus = .testing
@@ -382,6 +377,9 @@ struct AccountSettingsView: View {
         initialDisplayName = account?.displayName ?? ""
         apiKeyInput = accountManager.resolveAPIKey(for: accountID) ?? ""
         apiKeyStatus = .unsaved
+        balanceQueryURLInput = account?.balanceQueryURL ?? ""
+        initialBalanceQueryURL = balanceQueryURLInput
+        selectedRefreshInterval = account?.refreshInterval ?? 300
     }
 
     private func tag(_ text: String, systemImage: String) -> some View {
@@ -407,7 +405,7 @@ struct AccountSettingsView: View {
     private func headerDotHelp(for title: String) -> String {
         switch title {
         case "账号": return "账号信息已配置"
-        case "连接": return "控制台已登录且 API Key 已配置"
+        case "连接": return "API Key 已配置"
         case "路由": return routerManager.status.subtitle
         default: return ""
         }
@@ -418,14 +416,8 @@ struct AccountSettingsView: View {
     }
 
     private func connectionHeaderStatusColor(_ account: ProviderAccount) -> Color? {
-        if account.hasDashboardSession || account.hasAPIKey { return .green }
+        if account.hasAPIKey { return .green }
         return .red
-    }
-
-    private func openURL(_ string: String) {
-        if let url = URL(string: string) {
-            NSWorkspace.shared.open(url)
-        }
     }
 
     private func commitRename(input: String, accountID: UUID) -> Bool {

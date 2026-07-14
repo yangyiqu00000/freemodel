@@ -1,6 +1,8 @@
 import Foundation
 import Combine
 
+// MARK: - 注入配置模型
+
 /// 一条注入配置。把"激活时希望写入 ~/.codex/auth.json + config.toml 的内容"完整存下来。
 public struct InjectionConfiguration: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable {
@@ -89,9 +91,6 @@ public struct InjectionConfigStore {
 public final class AppLayer: ObservableObject {
     public static let shared = AppLayer()
 
-    private let auth: AuthLayer
-    let provider: ProviderLayer
-    private let config: ConfigLayer
     private let injectionStore: InjectionConfigStore
     private let codexHome: URL
 
@@ -99,29 +98,14 @@ public final class AppLayer: ObservableObject {
     private var syncSourceConfig: DispatchSourceFileSystemObject?
     private var syncSourceAuth: DispatchSourceFileSystemObject?
 
-    @Published public private(set) var authState: AuthLayer.State = AuthLayer.State()
-    @Published public private(set) var providerCatalog: ProviderCatalogStore.Catalog = ProviderCatalogStore.Catalog()
-    @Published public private(set) var configSnapshot: ConfigLayer.Snapshot = ConfigLayer.Snapshot()
-    @Published public private(set) var lastError: String?
-    @Published public private(set) var lastSuccessMessage: String?
     @Published public private(set) var injectionConfigurations: [InjectionConfiguration] = []
     @Published public private(set) var activeInjection: ActiveInjectionInfo?
 
     public init(
-        auth: AuthLayer? = nil,
-        provider: ProviderLayer = ProviderLayer(),
-        config: ConfigLayer? = nil,
         injectionStore: InjectionConfigStore = InjectionConfigStore(),
         codexHome: URL? = nil
     ) {
-        let home = codexHome ?? CodexHomeLocator.resolve()
-        self.codexHome = home
-        self.auth = auth ?? AuthLayer(authJSON: AuthJSONStore(fileURL: home.appendingPathComponent("auth.json")))
-        self.provider = provider
-        self.config = config ?? ConfigLayer(
-            file: CodexConfigFile(fileURL: home.appendingPathComponent("config.toml")),
-            providerLayer: provider
-        )
+        self.codexHome = codexHome ?? CodexHomeLocator.resolve()
         self.injectionStore = injectionStore
         if let stored = try? injectionStore.load() {
             self.injectionConfigurations = stored.configurations
@@ -131,37 +115,13 @@ public final class AppLayer: ObservableObject {
         }
     }
 
-    public func bootstrap() {
-        Task { await refresh() }
-    }
-
-    public func refresh() async {
-        // 三路 IO 互不依赖，async let 并发比串行 await 快（本地文件读在小机器上也能省下几十毫秒）。
-        // config 路径保持原「失败回退到空 Snapshot」语义，单独一个 task 包裹 try?。
-        do {
-            async let stateTask = auth.currentState()
-            async let catalogTask = provider.currentCatalog()
-            async let snapTask: ConfigLayer.Snapshot = {
-                (try? await config.currentSnapshot()) ?? ConfigLayer.Snapshot()
-            }()
-            let (state, catalog, snapshot) = try await (stateTask, catalogTask, snapTask)
-            await MainActor.run {
-                self.authState = state
-                self.providerCatalog = catalog
-                self.configSnapshot = snapshot
-            }
-        } catch {
-            await MainActor.run { self.lastError = "Refresh failed: \(error)" }
-        }
-    }
-
     // MARK: - 注入配置 CRUD
 
     public func addEmptyThirdPartyConfiguration(label: String, providerID: String) {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedProvider = providerID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalLabel = trimmedLabel.isEmpty ? "第三方 \(Self.shortNow())" : trimmedLabel
-        let finalProvider = trimmedProvider.isEmpty ? "custom-\(Self.shortNow())" : trimmedProvider
+        let finalLabel = trimmedLabel.isEmpty ? "第三方 \(shortNow())" : trimmedLabel
+        let finalProvider = trimmedProvider.isEmpty ? "custom-\(shortNow())" : trimmedProvider
         let emptyAuth = "{\n  \n}"
         let emptyTOML = "# 在此编辑 config.toml 完整内容。\n# 激活时会原子写入 ~/.codex/config.toml。\n\n"
         let cfg = InjectionConfiguration(
@@ -173,38 +133,11 @@ public final class AppLayer: ObservableObject {
         )
         injectionConfigurations.append(cfg)
         persistInjectionState()
-        lastSuccessMessage = "已新增第三方配置：\(cfg.label)"
-        lastError = nil
-    }
-
-    public func addOfficialConfigurationViaSignIn(label: String) async {
-        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalLabel = trimmedLabel.isEmpty ? "官方 ChatGPT \(Self.shortNow())" : trimmedLabel
-        do {
-            let account = try await auth.signInWithChatGPT(label: finalLabel)
-            let authJSON = (try? readCurrentAuthJSONText()) ?? "{}"
-            let snapshot = (try? await config.currentSnapshot()) ?? ConfigLayer.Snapshot()
-            let configTOML = composeOfficialConfigTOML(snapshot: snapshot)
-            let cfg = InjectionConfiguration(
-                label: finalLabel,
-                kind: .official,
-                providerID: "openai",
-                authJSON: authJSON,
-                configTOML: configTOML
-            )
-            injectionConfigurations.append(cfg)
-            persistInjectionState()
-            await refresh()
-            lastSuccessMessage = "已新增官方配置：\(account.label)"
-            lastError = nil
-        } catch {
-            lastError = "官方登录失败：\(error)"
-        }
     }
 
     public func prepareOfficialLoginSession(label: String) {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalLabel = trimmedLabel.isEmpty ? "官方 ChatGPT \(Self.shortNow())" : trimmedLabel
+        let finalLabel = trimmedLabel.isEmpty ? "官方 ChatGPT \(shortNow())" : trimmedLabel
         do {
             let authURL = codexHome.appendingPathComponent("auth.json")
             let fm = FileManager.default
@@ -220,26 +153,19 @@ public final class AppLayer: ObservableObject {
             )
             injectionConfigurations.append(cfg)
             persistInjectionState()
-            lastSuccessMessage = "已新增官方配置。请在终端跑 `codex` 完成 ChatGPT 登录，登录后回到此界面点 '保存当前 ~/.codex'。"
-            lastError = nil
         } catch {
-            lastError = "准备官方登录失败：\(error)"
+            // 删除 auth.json 失败时不阻塞创建配置
         }
     }
 
     public func captureCurrentCodexState(into configurationID: String) {
-        guard let idx = injectionConfigurations.firstIndex(where: { $0.id == configurationID }) else {
-            lastError = "未找到该配置"
-            return
-        }
+        guard let idx = injectionConfigurations.firstIndex(where: { $0.id == configurationID }) else { return }
         let authText = (try? readCurrentAuthJSONText()) ?? injectionConfigurations[idx].authJSON
         let tomlText = (try? readCurrentConfigTOMLText()) ?? injectionConfigurations[idx].configTOML
         injectionConfigurations[idx].authJSON = authText
         injectionConfigurations[idx].configTOML = tomlText
         injectionConfigurations[idx].updatedAt = Date()
         persistInjectionState()
-        lastSuccessMessage = "已把当前 ~/.codex 状态保存到：\(injectionConfigurations[idx].label)"
-        lastError = nil
     }
 
     public func updateConfiguration(_ updated: InjectionConfiguration) {
@@ -265,107 +191,29 @@ public final class AppLayer: ObservableObject {
 
 
     public func activateConfiguration(id: String) {
-        guard let cfg = injectionConfigurations.first(where: { $0.id == id }) else {
-            lastError = "未找到该配置"
-            return
-        }
+        guard let cfg = injectionConfigurations.first(where: { $0.id == id }) else { return }
         do {
             try writeAuthJSON(cfg.authJSON)
-            try writeConfigTOML(cfg.configTOML)
+            let sanitizedTOML = Self.sanitizeConfigTOML(cfg.configTOML)
+            try writeConfigTOML(sanitizedTOML)
             activeInjection = ActiveInjectionInfo(configurationID: id)
             persistInjectionState()
-            Task { await refresh() }
-            lastSuccessMessage = "已激活：\(cfg.label)"
-            lastError = nil
             startSyncWatching()
         } catch {
-            lastError = "激活失败：\(error)"
+            // 激活失败：文件写入错误。activeInjection 保持不变。
         }
     }
-
-    /// 停用当前激活的注入：把 Codex 目录恢复到"出厂状态"——直接删掉 auth.json 和 config.toml。
-    /// 任何持久化的 activeInjection 也清掉，避免出现"UI 已激活但本地不存在"的不一致。
     public func deactivate() {
         do {
             stopSyncWatching()
             try deleteCodexStateFiles()
             activeInjection = nil
             persistInjectionState()
-            Task { await refresh() }
-            lastSuccessMessage = "已停用注入（~/.codex/auth.json + config.toml 已删除）"
-            lastError = nil
         } catch {
-            lastError = "停用失败：\(error)"
+            // 停用失败：文件删除错误。activeInjection 保持不变。
         }
     }
 
-    // MARK: - 旧 API（保留以兼容旧 UI/调用点，但不再触发 apply）
-
-    public func signInWithChatGPT(label: String) async {
-        await addOfficialConfigurationViaSignIn(label: label)
-    }
-
-    public func addAPIKeyAccount(label: String, apiKey: String, providerID: String? = nil) async {
-        let finalLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalProvider = providerID ?? "custom"
-        let authJSON = "{\n  \"OPENAI_API_KEY\": \"\(apiKey)\"\n}\n"
-        let cfg = InjectionConfiguration(
-            label: finalLabel.isEmpty ? "API Key \(Self.shortNow())" : finalLabel,
-            kind: .thirdParty,
-            providerID: finalProvider,
-            authJSON: authJSON,
-            configTOML: "model_provider = \"\(finalProvider)\"\n"
-        )
-        injectionConfigurations.append(cfg)
-        persistInjectionState()
-        lastSuccessMessage = "已新增配置：\(cfg.label)（未激活）"
-        lastError = nil
-    }
-
-    public func activateAccount(id: String) async {
-        activateConfiguration(id: id)
-    }
-
-    public func deleteAccount(id: String) {
-        deleteConfiguration(id: id)
-    }
-
-    public func setActiveProvider(id: String) async {
-        if let active = activeInjection,
-           let idx = injectionConfigurations.firstIndex(where: { $0.id == active.configurationID }) {
-            injectionConfigurations[idx].providerID = id
-            injectionConfigurations[idx].updatedAt = Date()
-            persistInjectionState()
-        } else if let idx = injectionConfigurations.firstIndex(where: { $0.kind == .thirdParty }) {
-            injectionConfigurations[idx].providerID = id
-            injectionConfigurations[idx].updatedAt = Date()
-            persistInjectionState()
-        }
-    }
-
-    public func reapply() async {
-        if let active = activeInjection {
-            activateConfiguration(id: active.configurationID)
-        } else {
-            lastError = "当前没有激活的注入配置"
-        }
-    }
-
-    public func detach() async {
-        deactivate()
-    }
-
-    public func clearMessages() {
-        lastError = nil
-        lastSuccessMessage = nil
-    }
-
-
-    // MARK: - 文件同步（激活后内核事件驱动）
-
-    /// 启动对 config.toml 和 auth.json 的文件监听。
-    /// 事件驱动（DispatchSourceFileSystemObject），零轮询零 CPU 闲置消耗。
-    /// 任何外部进程（Codex CLI 等）写入文件后，变更自动同步回当前激活的 snapshot。
     private func startSyncWatching() {
         stopSyncWatching()
 
@@ -438,11 +286,7 @@ public final class AppLayer: ObservableObject {
         snap.configurations = injectionConfigurations
         snap.activeConfigurationID = activeInjection?.configurationID
         snap.activeActivatedAt = activeInjection?.activatedAt
-        do {
-            try injectionStore.save(snap)
-        } catch {
-            lastError = "持久化注入配置失败：\(error)"
-        }
+        try? injectionStore.save(snap)
     }
 
     private func readCurrentAuthJSONText() throws -> String {
@@ -492,24 +336,98 @@ public final class AppLayer: ObservableObject {
         if let firstError { throw firstError }
     }
 
-    private func composeOfficialConfigTOML(snapshot: ConfigLayer.Snapshot) -> String {
-        var lines: [String] = []
-        lines.append("# Codex 官方 ChatGPT OAuth 注入")
-        lines.append("# 激活时不写 model_provider：让 Codex 走 OpenAI 官方路由。")
-        if let model = snapshot.model, !model.isEmpty {
-            lines.append("model = \"\(model)\"")
+    // MARK: - TOML 校正
+
+    /// 在写入 config.toml 之前，自动修正常见的结构错误：
+    /// 1. 把误放在 [model_providers.*] 段落内部的根级配置键移回文件顶部（第一个 section header 之前）。
+    /// 2. 去除重复的 [model_providers.*] 段落（保留第一个，丢弃后续重复的）。
+    private static func sanitizeConfigTOML(_ toml: String) -> String {
+        let rootKeyPrefixes: Set<String> = [
+            "model_reasoning_effort", "approval_policy", "approvals_reviewer",
+            "sandbox_mode", "model_provider", "model ", "disable_response_storage",
+            "experimental_bearer_token", "notify ",
+        ]
+        var lines = toml.components(separatedBy: "\n")
+        var inProvider = false
+        var misplaced: [(idx: Int, content: String)] = []
+        var seenProviderHeaders: Set<String> = []
+        var duplicateRanges: [(start: Int, end: Int)] = []
+        var dupStart: Int? = nil
+
+        for (i, line) in lines.enumerated() {
+            let s = line.trimmingCharacters(in: .whitespaces)
+            if s.hasPrefix("[model_providers.") {
+                if seenProviderHeaders.contains(s) {
+                    // 重复段落开始
+                    dupStart = i
+                } else {
+                    seenProviderHeaders.insert(s)
+                }
+                inProvider = true
+                continue
+            }
+            if s.hasPrefix("[") && !s.hasPrefix("[[ ") {
+                if let start = dupStart {
+                    duplicateRanges.append((start, i))
+                    dupStart = nil
+                }
+                inProvider = false
+                continue
+            }
+            if inProvider {
+                for prefix in rootKeyPrefixes {
+                    let p = prefix.hasSuffix(" ") ? prefix : prefix + " "
+                    if s.hasPrefix(p) || s.hasPrefix(prefix + "=") || s == prefix {
+                        misplaced.append((i, s))
+                        break
+                    }
+                }
+            }
         }
-        return lines.joined(separator: "\n") + "\n"
-    }
+        if let start = dupStart {
+            duplicateRanges.append((start, lines.count))
+        }
 
-    // DateFormatter 自 macOS 10.9 起线程安全，可作为 static let 复用避免每次新建。
-    private static let shortNowFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "MMdd-HHmm"
-        return f
-    }()
+        // 如果没有问题，直接返回原文本
+        if misplaced.isEmpty && duplicateRanges.isEmpty {
+            return toml
+        }
 
-    private static func shortNow() -> String {
-        Self.shortNowFormatter.string(from: Date())
+        // 标记需要删除的行索引
+        var skipIndices = Set<Int>()
+        for m in misplaced { skipIndices.insert(m.idx) }
+        for range in duplicateRanges {
+            for i in range.start..<range.end { skipIndices.insert(i) }
+        }
+
+        // 提取错位的键
+        var extractedKeys: [String] = []
+        for m in misplaced {
+            extractedKeys.append(m.content)
+        }
+
+        // 重建行列表
+        var newLines: [String] = []
+        for (i, line) in lines.enumerated() {
+            if !skipIndices.contains(i) {
+                newLines.append(line)
+            }
+        }
+
+        // 在第一个 section header 前插入提取的根级键
+        var insertPos = newLines.count
+        for (i, line) in newLines.enumerated() {
+            let s = line.trimmingCharacters(in: .whitespaces)
+            if s.hasPrefix("[") && !s.hasPrefix("[[ ") {
+                insertPos = i
+                break
+            }
+        }
+        if !extractedKeys.isEmpty {
+            newLines.insert(contentsOf: extractedKeys, at: insertPos)
+            newLines.insert("", at: insertPos)
+        }
+
+        return newLines.joined(separator: "\n")
     }
 }

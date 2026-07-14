@@ -14,11 +14,4 @@ public enum CodexHomeLocator {
         let home = FileManager.default.homeDirectoryForCurrentUser
         return home.appendingPathComponent(".codex")
     }
-
-    public static func ensureExists(_ url: URL) throws {
-        let fm = FileManager.default
-        if !fm.fileExists(atPath: url.path) {
-            try fm.createDirectory(at: url, withIntermediateDirectories: true)
-        }
-    }
 }

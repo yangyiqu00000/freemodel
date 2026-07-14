@@ -25,14 +25,6 @@ class BalanceManager: ObservableObject {
     private var refreshTimer: Timer?
     private let accountManager: AccountManager
 
-    nonisolated static let dashboardSession = URLSession(configuration: {
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = 15
-        return configuration
-    }())
-
     // MARK: - API Key 管理
 
     /// 从当前账号读取 API Key（通过 Keychain）
@@ -47,20 +39,14 @@ class BalanceManager: ObservableObject {
         }
     }
 
-    /// 是否已配置（已登录控制台，或已设置 API Key）。避免在启动和菜单渲染时直接读取 Keychain。
+    /// 是否已配置 API Key。避免在启动和菜单渲染时直接读取 Keychain。
     var isConfigured: Bool {
-        guard let account = accountManager.activeAccount else { return false }
-        switch account.queryMode {
-        case .dashboard:
-            return account.hasDashboardSession
-        case .apiKey:
-            return account.hasAPIKey
-        }
+        accountManager.activeAccount?.hasAPIKey ?? false
     }
 
-    var hasDashboardCookies: Bool {
-        guard let account = accountManager.activeAccount else { return false }
-        return account.queryMode == .dashboard && account.hasDashboardSession
+    /// 当前账号是否配置了余额查询端点
+    var hasBalanceQuery: Bool {
+        accountManager.activeAccount?.hasBalanceQuery ?? false
     }
 
     // MARK: - 初始化
@@ -71,8 +57,8 @@ class BalanceManager: ObservableObject {
         self.lastRefreshDate = accountManager.activeAccount?.lastRefreshDate
         self.refreshInterval = accountManager.activeAccount?.refreshInterval ?? 300
 
-        // 只在已配置时自动刷新。
-        if isConfigured {
+        // 只在已配置 API Key 且有余额查询端点时自动刷新。
+        if isConfigured && hasBalanceQuery {
             Task {
                 await fetchBalance()
             }
@@ -95,7 +81,7 @@ class BalanceManager: ObservableObject {
         }
     }
 
-    func stopAutoRefresh() {
+    private func stopAutoRefresh() {
         refreshTimer?.invalidate()
         refreshTimer = nil
     }
@@ -112,7 +98,7 @@ class BalanceManager: ObservableObject {
 
     // MARK: - API 调用
 
-    /// 查询余额 - 支持控制台网页模式与 API Key 模式
+    /// 查询余额 - 使用 API Key + 用户配置的 balanceQueryURL
     func fetchBalance() async {
         isLoading = true
         errorMessage = nil
@@ -125,73 +111,37 @@ class BalanceManager: ObservableObject {
             return
         }
 
-        switch account.queryMode {
-        case .dashboard:
-            guard account.hasDashboardSession else {
-                self.balanceInfo = account.lastBalance
-                self.lastRefreshDate = account.lastRefreshDate
-                self.errorMessage = FreeModelError.dashboardLoginRequired.errorDescription
-                return
-            }
+        // 未配置余额查询端点，跳过查询
+        guard let endpoint = account.balanceQueryURL, !endpoint.isEmpty else {
+            self.balanceInfo = nil
+            self.lastRefreshDate = nil
+            return
+        }
 
-            do {
-                let result = try await queryDashboardBalance(account: account)
-                accountManager.updateBalance(result, for: account.id)
-                self.balanceInfo = result
-                self.lastRefreshDate = result.lastUpdated
-            } catch FreeModelError.dashboardLoginRequired {
-                self.balanceInfo = nil
-                self.errorMessage = FreeModelError.dashboardLoginRequired.errorDescription
-            } catch {
-                self.errorMessage = (error as? FreeModelError)?.errorDescription ?? error.localizedDescription
-            }
+        guard let apiKey = apiKey, !apiKey.isEmpty else {
+            self.balanceInfo = account.lastBalance
+            self.lastRefreshDate = account.lastRefreshDate
+            self.errorMessage = "请先在设置中配置 API Key"
+            return
+        }
 
-        case .apiKey:
-            guard let apiKey = apiKey, !apiKey.isEmpty else {
-                self.balanceInfo = account.lastBalance
-                self.lastRefreshDate = account.lastRefreshDate
-                self.errorMessage = "请先在设置中配置 API Key"
-                return
-            }
-
-            let endpoints = balanceEndpoints(for: account)
-
-            var lastError: FreeModelError?
-            var fetchSuccess = false
-
-            for endpoint in endpoints {
-                do {
-                    let result = try await queryEndpoint(endpoint, apiKey: apiKey, apiBaseURL: account.apiBaseURL)
-                    accountManager.updateBalance(result, for: account.id)
-                    self.balanceInfo = result
-                    self.lastRefreshDate = result.lastUpdated
-                    fetchSuccess = true
-                    break
-                } catch {
-                    lastError = (error as? FreeModelError) ?? .networkError(error)
-                    continue
-                }
-            }
-
-            if fetchSuccess {
-                return
-            }
-
-            // 所有端点都失败，尝试使用 models 端点来验证 API Key 是否有效
-            do {
-                _ = try await queryModelsEndpoint(apiKey: apiKey, apiBaseURL: account.apiBaseURL)
-                self.errorMessage = "API Key 有效，但 FreeModel 未开放 API Key 余额查询接口。请使用控制台网页登录态获取余额。"
-            } catch {
-                self.errorMessage = lastError?.errorDescription ?? "无法连接到 FreeModel API"
-            }
+        do {
+            let result = try await queryEndpoint(endpoint, apiKey: apiKey, apiBaseURL: account.apiBaseURL)
+            accountManager.updateBalance(result, for: account.id)
+            self.balanceInfo = result
+            self.lastRefreshDate = result.lastUpdated
+        } catch {
+            self.balanceInfo = account.lastBalance
+            self.lastRefreshDate = account.lastRefreshDate
+            self.errorMessage = (error as? FreeModelError)?.errorDescription ?? error.localizedDescription
         }
     }
 
-    /// API Key 只用于验证 OpenAI-compatible API 是否可用，不再用于余额查询。
+    /// 验证 API Key 是否有效（通过 /v1/models 端点）
     func validateAPIKey(_ key: String) async -> Result<Void, FreeModelError> {
         do {
             let baseURL = accountManager.activeAccount?.apiBaseURL ?? "https://api.freemodel.dev"
-            _ = try await queryModelsEndpoint(apiKey: key, apiBaseURL: baseURL)
+            try await queryModelsEndpoint(apiKey: key, apiBaseURL: baseURL)
             return .success(())
         } catch let error as FreeModelError {
             return .failure(error)
@@ -207,73 +157,6 @@ class BalanceManager: ObservableObject {
         if let account = accountManager.activeAccount {
             refreshInterval = account.refreshInterval
             startAutoRefresh()
-        }
-    }
-
-    private func queryDashboardBalance(account: ProviderAccount) async throws -> BalanceInfo {
-        async let usage = queryRequiredDashboardEndpoint("/api/usage", account: account)
-        async let billing = queryRequiredDashboardEndpoint("/api/billing", account: account)
-        async let referral = queryOptionalDashboardEndpoint("/api/referral", account: account)
-
-        return try await FreeModelDashboardBalanceParser.parse(
-            usageData: usage,
-            billingData: billing,
-            referralData: referral
-        )
-    }
-
-    private func queryRequiredDashboardEndpoint(_ endpoint: String, account: ProviderAccount) async throws -> Data {
-        guard let data = try await queryDashboardEndpoint(endpoint, account: account, required: true) else {
-            throw FreeModelError.invalidResponse
-        }
-        return data
-    }
-
-    private func queryOptionalDashboardEndpoint(_ endpoint: String, account: ProviderAccount) async throws -> Data? {
-        try await queryDashboardEndpoint(endpoint, account: account, required: false)
-    }
-
-    private func queryDashboardEndpoint(_ endpoint: String, account: ProviderAccount, required: Bool) async throws -> Data? {
-        guard !account.cookieHeader.isEmpty else {
-            throw FreeModelError.dashboardLoginRequired
-        }
-        guard let url = URL(string: "\(account.dashboardURL)\(endpoint)") else {
-            throw FreeModelError.invalidResponse
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(account.dashboardURL, forHTTPHeaderField: "Origin")
-        request.setValue("\(account.dashboardURL)/dashboard/usage", forHTTPHeaderField: "Referer")
-        request.setValue(account.cookieHeader, forHTTPHeaderField: "Cookie")
-        request.timeoutInterval = 15
-
-        let (data, response) = try await Self.dashboardSession.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw FreeModelError.invalidResponse
-        }
-
-        switch httpResponse.statusCode {
-        case 200...299:
-            return data
-        case 401, 403:
-            if required {
-                throw FreeModelError.dashboardLoginRequired
-            }
-            return nil
-        case 404:
-            if required {
-                throw FreeModelError.serverError(404, "\(endpoint) 不存在")
-            }
-            return nil
-        default:
-            if required {
-                let message = String(data: data, encoding: .utf8) ?? "未知错误"
-                throw FreeModelError.serverError(httpResponse.statusCode, message)
-            }
-            return nil
         }
     }
 
@@ -306,11 +189,11 @@ class BalanceManager: ObservableObject {
         }
 
         // 尝试解析余额数据
-        return try parseBalanceResponse(data, endpoint: endpoint)
+        return try BalanceResponseParser.parseBalanceResponse(data, endpoint: endpoint)
     }
 
     /// 查询 models 端点（用于验证 API Key）
-    private func queryModelsEndpoint(apiKey: String, apiBaseURL: String) async throws -> Bool {
+    private func queryModelsEndpoint(apiKey: String, apiBaseURL: String) async throws {
         guard let url = makeEndpointURL(apiBaseURL: apiBaseURL, endpoint: "/v1/models") else {
             throw FreeModelError.invalidResponse
         }
@@ -325,7 +208,7 @@ class BalanceManager: ObservableObject {
 
         switch httpResponse.statusCode {
         case 200...299:
-            return true
+            return
         case 401, 403:
             throw FreeModelError.invalidAPIKey
         default:
@@ -333,8 +216,7 @@ class BalanceManager: ObservableObject {
         }
     }
 
-
-    /// 构造带 Bearer Token 的 GET 请求。3 个 endpoint 查询共用，统一 timeout 与 header。
+    /// 构造带 Bearer Token 的 GET 请求。统一 timeout 与 header。
     private static func makeAuthorizedRequest(url: URL, apiKey: String, acceptJSON: Bool) -> URLRequest {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -346,41 +228,12 @@ class BalanceManager: ObservableObject {
         return request
     }
 
-    private func balanceEndpoints(for account: ProviderAccount) -> [String] {
-        let apiURL = account.apiBaseURL.lowercased()
-        let isDeepSeek = account.providerID == "deepseek" || apiURL.contains("deepseek.com")
-        if isDeepSeek {
-            return [
-                "/user/balance",
-                "/v1/user/balance",
-                "/balance",
-                "/v1/balance"
-            ]
-        }
-
-        // OpenRouter 专用：它的余额是 credit 体系（不是 OpenAI 的 hard_limit_usd），
-        // 唯一有效端点是 /api/v1/auth/key，返回 { data: { limit, usage, limit_remaining } }。
-        // OpenAI 通用端点（/v1/dashboard/billing/*）在 OpenRouter 返回 HTML 404，不能用。
-        if account.providerID == "openrouter" || apiURL.contains("openrouter.ai") {
-            return [
-                "/api/v1/auth/key",
-                "/api/v1/key"
-            ]
-        }
-
-        return [
-            "/v1/dashboard/billing/subscription",
-            "/v1/dashboard/billing/credit_grants",
-            "/user/balance",
-            "/v1/user/balance",
-            "/balance",
-            "/v1/balance",
-            "/dashboard/billing/subscription",
-            "/dashboard/billing/credit_grants"
-        ]
-    }
-
     private func makeEndpointURL(apiBaseURL: String, endpoint: String) -> URL? {
+        // 如果 endpoint 已经是完整 URL，直接使用
+        if endpoint.hasPrefix("http://") || endpoint.hasPrefix("https://") {
+            return URL(string: endpoint)
+        }
+
         var base = apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         while base.hasSuffix("/") {
             base.removeLast()
@@ -400,7 +253,4 @@ class BalanceManager: ObservableObject {
         return URL(string: base + path)
     }
 
-    /// 解析余额响应数据，委托给 BalanceResponseParser
-    private func parseBalanceResponse(_ data: Data, endpoint: String) throws -> BalanceInfo {
-        try BalanceResponseParser.parseBalanceResponse(data, endpoint: endpoint)
-    }}
+}

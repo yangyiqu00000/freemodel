@@ -58,9 +58,4 @@ public struct AuthCredential: Codable, Equatable, Sendable {
         case expiresAt = "expired"
         case lastRefresh = "last_refresh"
     }
-
-    public func isExpired(now: Date = Date()) -> Bool {
-        guard let expiresAt else { return false }
-        return expiresAt <= now
-    }
 }

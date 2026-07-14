@@ -2,7 +2,7 @@
 //  SettingsView.swift
 //  FreeModelMenuBar
 //
-//  设置界面 - 多账号管理、控制台登录和 API Key 配置
+//  设置界面 - 多账号管理和 API Key 配置
 //
 
 import SwiftUI
@@ -25,7 +25,6 @@ struct SettingsView: View {
     @State private var pendingDeleteCodexConfig: InjectionConfiguration?
     @State private var accountCreatedToast: String? = nil
     @State private var codexConfigCreatedToast: String? = nil
-    @State private var toastTask: Task<Void, Never>?
 
     // Router State（已移至 RouterSettingsView 的 RouterEditingState）
 
@@ -157,14 +156,6 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, minHeight: 360)
         .padding(Spacing.section)
     }
-
-    // MARK: - Toast 自动隐藏（Task 取消模式防过期复活）
-
-    private func showToast<T: Equatable>(_ value: T?, at binding: Binding<T?>, seconds: Double = 3.0) {
-        toastTask?.cancel()
-        toastTask = scheduleToastDismiss(value: value, binding: binding, seconds: seconds)
-    }
-
 }
 
 // sectionPanel / sectionVStack / addRowPanel 已移至 ViewExtensions.swift

@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SettingsSidebarView: View {
     @Binding var selectedItem: SettingsView.SidebarItem?
@@ -63,7 +62,7 @@ struct SettingsSidebarView: View {
             }
             Button("取消", role: .cancel) { pendingDeleteAccount = nil }
         } message: { _ in
-            Text("该账号的 API Key、控制台登录态与本地缓存余额将一并清除。此操作不可撤销。")
+            Text("该账号的 API Key 与本地缓存余额将一并清除。此操作不可撤销。")
         }
         .alert(
             "重命名账号",
@@ -225,8 +224,8 @@ struct SettingsSidebarView: View {
 
     private func accountRow(_ account: ProviderAccount) -> some View {
         SidebarRow(
-            icon: account.hasDashboardSession ? "checkmark.circle.fill" : "person.crop.circle",
-            iconColor: account.hasDashboardSession ? .green : .secondary,
+            icon: account.hasAPIKey ? "checkmark.circle.fill" : "person.crop.circle",
+            iconColor: account.hasAPIKey ? .green : .secondary,
             title: account.displayName,
             subtitle: accountStatusText(account),
             isSelected: isAccountSelected(account.id)
@@ -254,12 +253,8 @@ struct SettingsSidebarView: View {
     }
 
     private func accountStatusText(_ account: ProviderAccount) -> String {
-        let status: String
-        switch account.queryMode {
-        case .dashboard: status = account.hasDashboardSession ? "控制台已登录" : "控制台未登录"
-        case .apiKey: status = account.hasAPIKey ? "已设 API Key" : "未设 API Key"
-        }
-        if let balance = account.lastBalance {
+        let status = account.hasAPIKey ? "已设 API Key" : "未设 API Key"
+        if account.hasBalanceQuery, let balance = account.lastBalance {
             return "\(balance.remainingFormatted) · \(status)"
         }
         return status
@@ -313,23 +308,11 @@ struct SettingsSidebarView: View {
 
     // MMdd-HHmm 格式的时间戳短串（添加账号/Codex 配置时的默认名后缀）。
     // DateFormatter 自 macOS 10.9 起线程安全，可作为 static let 复用避免每次新建。
-    private static let shortNowFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "MMdd-HHmm"
-        return f
-    }()
-
-    private static func shortNow() -> String {
-        Self.shortNowFormatter.string(from: Date())
-    }
-
     // 修剪首尾空白，若结果为空则使用 fallback（添加账号/Codex 配置时的统一处理）
     private static func trimmedOrFallback(_ text: String, fallback: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? fallback : trimmed
     }
-
-    private func shortNow() -> String { Self.shortNow() }
 
     private func sidebarSectionHeader<Trailing: View>(title: String, systemImage: String, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack {
@@ -397,11 +380,10 @@ struct SettingsSidebarView: View {
         }
     }
 
-    @State private var toastTask: Task<Void, Never>?
+    @StateObject private var toastState = ToastState()
 
     private func showToast<T: Equatable>(_ value: T?, at binding: Binding<T?>, seconds: Double = 3.0) {
-        toastTask?.cancel()
-        toastTask = scheduleToastDismiss(value: value, binding: binding, seconds: seconds)
+        toastState.showToast(value, at: binding, seconds: seconds)
     }
 }
 

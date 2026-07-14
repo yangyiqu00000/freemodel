@@ -2,7 +2,7 @@
 //  RouterSettingsView.swift
 //  FreeModelMenuBar
 //
-//  路由配置 + 自定义 URL + 刷新频率（原 SettingsView 路由段）
+//  路由配置（原 SettingsView 路由段）
 //
 
 import SwiftUI
@@ -19,59 +19,29 @@ enum ProviderPreset: String, CaseIterable, Identifiable {
     struct Config {
         let apiURL: String
         let dashboardURL: String
-        let queryMode: QueryMode
         let routerUpstream: String
         let defaultModel: String
         let routeModel: String
     }
 
-    var config: Config {
-        Self.config(for: self)
+    var providerID: String {
+        switch self {
+        case .freeModel: return "freemodel"
+        case .deepseek: return "deepseek"
+        case .openRouter: return "openrouter"
+        case .modelScope: return "modelscope"
+        }
     }
 
-    private static let freeModelConfig = Config(
-        apiURL: "https://api.freemodel.dev",
-        dashboardURL: "https://freemodel.dev",
-        queryMode: .dashboard,
-        routerUpstream: "https://api.freemodel.dev/v1/chat/completions",
-        defaultModel: "codex-mini",
-        routeModel: "codex-mini"
-    )
-
-    private static let deepseekConfig = Config(
-        apiURL: "https://api.deepseek.com",
-        dashboardURL: "https://platform.deepseek.com",
-        queryMode: .apiKey,
-        routerUpstream: "https://api.deepseek.com/v1/chat/completions",
-        defaultModel: "deepseek-chat",
-        routeModel: "codex-mini"
-    )
-
-    private static let openRouterConfig = Config(
-        apiURL: "https://openrouter.ai/api/v1",
-        dashboardURL: "https://openrouter.ai",
-        queryMode: .apiKey,
-        routerUpstream: "https://openrouter.ai/api/v1/chat/completions",
-        defaultModel: "deepseek/deepseek-v4-flash:free",
-        routeModel: "codex-mini"
-    )
-
-    private static let modelScopeConfig = Config(
-        apiURL: "https://api-inference.modelscope.cn",
-        dashboardURL: "https://modelscope.cn",
-        queryMode: .apiKey,
-        routerUpstream: "https://api-inference.modelscope.cn/v1/chat/completions",
-        defaultModel: "ZhipuAI/GLM-5.1",
-        routeModel: "codex-mini"
-    )
-
-    private static func config(for preset: ProviderPreset) -> Config {
-        switch preset {
-        case .freeModel: return freeModelConfig
-        case .deepseek: return deepseekConfig
-        case .openRouter: return openRouterConfig
-        case .modelScope: return modelScopeConfig
-        }
+    var config: Config {
+        let spec = ProviderSpec.preset(for: providerID)
+        return Config(
+            apiURL: spec.apiBaseURL,
+            dashboardURL: spec.dashboardURL,
+            routerUpstream: spec.upstreamBaseURL,
+            defaultModel: spec.defaultModel,
+            routeModel: spec.routeModel
+        )
     }
 }
 
@@ -131,25 +101,10 @@ struct RouterSettingsView: View {
 
     @State private var editing = RouterEditingState()
     @State private var initial = RouterEditingState()
-    @State private var apiURLInput: String = ""
-    @State private var initialApiURL: String = ""
-    @State private var dashboardURLInput: String = ""
-    @State private var initialDashboardURL: String = ""
-    @State private var selectedRefreshInterval: TimeInterval = 300
-
-    private let refreshOptions: [(String, TimeInterval)] = [
-        ("1 分钟", 60),
-        ("5 分钟", 300),
-        ("10 分钟", 600),
-        ("30 分钟", 1800),
-        ("1 小时", 3600)
-    ]
 
     var body: some View {
         sectionVStack {
             routerContent
-            customURLsSection
-            refreshSection
         }
         .onAppear(perform: loadFromAccount)
         .onChange(of: accountID) { _ in loadFromAccount() }
@@ -160,11 +115,6 @@ struct RouterSettingsView: View {
         let s = account.activeRouterSettings
         editing = RouterEditingState(from: s)
         initial = RouterEditingState(from: s)
-        apiURLInput = account.apiBaseURL
-        initialApiURL = account.apiBaseURL
-        dashboardURLInput = account.dashboardURL
-        initialDashboardURL = account.dashboardURL
-        selectedRefreshInterval = account.refreshInterval
     }
 
     // MARK: - 路由主内容
@@ -373,92 +323,6 @@ struct RouterSettingsView: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.surfaceFill))
     }
 
-    // MARK: - 自定义服务器地址
-
-    private var customURLsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("自定义服务器地址", systemImage: "network")
-                .font(.headline)
-
-            Text("要快速切换 provider（URL + 查询模式 + 路由 + 默认模型 一次性设齐）？请到上方「路由代理」开关下方的预设 chip。")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .padding(.bottom, Spacing.tight)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: Spacing.tight) {
-                    Text("控制台网页 Base URL")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if dashboardURLInput.trimmingCharacters(in: .whitespacesAndNewlines) != initialDashboardURL {
-                        Image(systemName: "circle.dashed")
-                            .foregroundStyle(.orange)
-                            .imageScale(.small)
-                        Text("未保存")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
-                }
-                TextField("https://freemodel.dev", text: $dashboardURLInput)
-                    .textFieldStyle(.roundedBorder)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: Spacing.tight) {
-                    Text("API Base URL")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if apiURLInput.trimmingCharacters(in: .whitespacesAndNewlines) != initialApiURL {
-                        Image(systemName: "circle.dashed")
-                            .foregroundStyle(.orange)
-                            .imageScale(.small)
-                        Text("未保存")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
-                }
-                TextField("https://api.freemodel.dev", text: $apiURLInput)
-                    .textFieldStyle(.roundedBorder)
-            }
-
-            Button("保存服务器地址") {
-                accountManager.updateURLs(apiURL: apiURLInput, dashboardURL: dashboardURLInput, for: accountID)
-                initialApiURL = apiURLInput
-                initialDashboardURL = dashboardURLInput
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .uniformButtonHeight()
-            .disabled(apiURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                      dashboardURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .sectionPanel()
-    }
-
-    // MARK: - 自动刷新频率
-
-    private var refreshSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("自动刷新频率", systemImage: "clock.fill")
-                .font(.headline)
-
-            Picker("刷新频率", selection: $selectedRefreshInterval) {
-                ForEach(refreshOptions, id: \.1) { label, interval in
-                    Text(label).tag(interval)
-                }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: selectedRefreshInterval) { newValue in
-                accountManager.updateRefreshInterval(newValue, for: accountID)
-            }
-
-            Text("控制台模式自动重新抓取余额的频率。API Key 模式不消耗此设置。")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .sectionPanel()
-    }
-
     // MARK: - Helper views
 
     private func toggleLabel(routerEnabled: Bool, hasAPIKey: Bool) -> String {
@@ -515,7 +379,7 @@ struct RouterSettingsView: View {
             } else {
                 Button(preset.rawValue) { applyProviderPreset(preset) }
                     .buttonStyle(.bordered)
-                    .help("1 次点击套用 \(preset.rawValue) 的 URL+查询模式+路由+默认模型+Streaming+Failover")
+                    .help("1 次点击套用 \(preset.rawValue) 的 URL+路由+默认模型+Streaming+Failover")
             }
         }
         .controlSize(.small)
@@ -524,7 +388,6 @@ struct RouterSettingsView: View {
     private func applyProviderPreset(_ preset: ProviderPreset) {
         let cfg = preset.config
         accountManager.updateURLs(apiURL: cfg.apiURL, dashboardURL: cfg.dashboardURL, for: accountID)
-        accountManager.updateQueryMode(cfg.queryMode, for: accountID)
         editing.upstreamURL = cfg.routerUpstream
         editing.defaultModel = cfg.defaultModel
         editing.routeModel = cfg.routeModel

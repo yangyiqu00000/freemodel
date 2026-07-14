@@ -35,16 +35,7 @@ public struct TOMLTable: Equatable, Sendable {
         self.storage = pairs
     }
 
-    public init(dictionary: [String: TOMLValue]) {
-        // 用 sorted key 来稳定输出
-        self.storage = dictionary.sorted { $0.key < $1.key }
-    }
-
     public var keys: [String] { storage.map(\.0) }
-
-    public var keysSet: Set<String> { Set(keys) }
-
-    public var count: Int { storage.count }
 
     public subscript(key: String) -> TOMLValue? {
         get { storage.first(where: { $0.0 == key })?.1 }
@@ -63,10 +54,6 @@ public struct TOMLTable: Equatable, Sendable {
 
     public mutating func removeValue(forKey key: String) {
         storage.removeAll { $0.0 == key }
-    }
-
-    public var dictionary: [String: TOMLValue] {
-        Dictionary(uniqueKeysWithValues: storage)
     }
 }
 

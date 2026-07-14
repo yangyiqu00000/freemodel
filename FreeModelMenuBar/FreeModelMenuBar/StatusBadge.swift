@@ -13,14 +13,9 @@
 import SwiftUI
 
 struct StatusBadge: View {
-    enum Style {
-        case subtle   // 浅色 capsule 背景 + 主色文字（默认）
-    }
-
     let icon: String
     let text: String
     let tint: Color
-    var style: Style = .subtle
     var help: String? = nil
 
     var body: some View {

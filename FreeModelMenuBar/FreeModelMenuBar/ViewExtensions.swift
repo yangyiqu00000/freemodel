@@ -223,6 +223,29 @@ func scheduleToastDismiss<T: Equatable>(
     }
 }
 
+/// Toast 状态管理器：封装 toastTask + showToast，消除 3 处 View 中的重复逻辑。
+@MainActor
+final class ToastState: ObservableObject {
+    private var toastTask: Task<Void, Never>?
+
+    func showToast<T: Equatable>(_ value: T?, at binding: Binding<T?>, seconds: Double = 3.0) {
+        toastTask?.cancel()
+        toastTask = scheduleToastDismiss(value: value, binding: binding, seconds: seconds)
+    }
+}
+
+// MARK: - 时间格式化（全局共用：SettingsSidebarView / AppLayer）
+
+private let shortNowFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "MMdd-HHmm"
+    return f
+}()
+
+func shortNow() -> String {
+    shortNowFormatter.string(from: Date())
+}
+
 
 extension View {
     /// 菜单栏图标加载脉冲动画（macOS 14+ 使用 symbolEffect，旧版本降级无动画）

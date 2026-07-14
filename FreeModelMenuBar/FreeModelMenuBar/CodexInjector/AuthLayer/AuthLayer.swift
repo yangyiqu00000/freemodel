@@ -1,11 +1,7 @@
 import Foundation
 
 /// Auth 层对外门面。
-/// 责任：
-///   - 维护账号元数据（账号名、provider 关联、备注）
-///   - 把 AuthCredential 加密存到 Keychain
-///   - 把"激活账号"对应的凭据同步落盘到 `~/.codex/auth.json`
-///   - 暴露 OAuth device flow 入口
+/// 责任：加载 auth-state.json 中保存的账号元数据（账号列表、激活账号 ID）。
 public actor AuthLayer {
     public struct Account: Codable, Equatable, Identifiable, Sendable {
         public var id: String
@@ -36,125 +32,14 @@ public actor AuthLayer {
         }
     }
 
-    private let keychain: KeychainStore
-    private let authJSON: AuthJSONStore
     private let stateStore: StateStore
-    private let oauth: OAuthDeviceFlow
 
-    public init(
-        keychain: KeychainStore = KeychainStore(),
-        authJSON: AuthJSONStore = AuthJSONStore.defaultLocation(),
-        stateStore: StateStore = StateStore(),
-        oauth: OAuthDeviceFlow = OAuthDeviceFlow()
-    ) {
-        self.keychain = keychain
-        self.authJSON = authJSON
+    public init(stateStore: StateStore = StateStore()) {
         self.stateStore = stateStore
-        self.oauth = oauth
     }
 
     public func currentState() throws -> State {
         try stateStore.load()
-    }
-
-    @discardableResult
-    public func upsertAccount(
-        label: String,
-        credential: AuthCredential,
-        providerID: String? = nil
-    ) async throws -> Account {
-        var state = try stateStore.load()
-        // 复用同 label 的账号
-        let account: Account
-        if let idx = state.accounts.firstIndex(where: { $0.label == label }) {
-            var existing = state.accounts[idx]
-            existing.providerID = providerID ?? existing.providerID
-            state.accounts[idx] = existing
-            account = existing
-        } else {
-            let new = Account(label: label, providerID: providerID)
-            state.accounts.append(new)
-            account = new
-        }
-        try keychain.save(credential, account: account.id)
-        try stateStore.save(state)
-        return account
-    }
-
-    public func deleteAccount(id: String) async throws {
-        var state = try stateStore.load()
-        state.accounts.removeAll { $0.id == id }
-        if state.activeAccountID == id {
-            state.activeAccountID = nil
-            try? authJSON.clear()
-        }
-        try keychain.delete(account: id)
-        try stateStore.save(state)
-    }
-
-    public func credential(for id: String) async throws -> AuthCredential? {
-        try keychain.load(account: id)
-    }
-
-    /// 切换激活账号。
-    /// 行为：把对应 Keychain 中的凭据写到 `~/.codex/auth.json`。
-    /// 之后 Codex 桌面端会监听该文件变更并自动生效（无需重启进程）。
-    public func activateAccount(id: String) async throws {
-        var state = try stateStore.load()
-        guard state.accounts.contains(where: { $0.id == id }) else {
-            throw AuthError.accountNotFound(id)
-        }
-        guard let credential = try keychain.load(account: id) else {
-            throw AuthError.credentialMissing(id)
-        }
-        try authJSON.save(credential)
-        state.activeAccountID = id
-        try stateStore.save(state)
-    }
-
-    public func clearActive() async throws {
-        var state = try stateStore.load()
-        state.activeAccountID = nil
-        try stateStore.save(state)
-        try authJSON.clear()
-    }
-
-    /// 触发 OpenAI device code 流程。用户拿到 user_code 后去浏览器激活。
-    /// 完成后会回写真实凭据并写入 `auth.json`。
-    public func signInWithChatGPT(label: String) async throws -> Account {
-        let token = try await oauth.runFullFlow()
-        let credential = AuthCredential(
-            mode: .chatgptOAuth,
-            accessToken: token.accessToken,
-            refreshToken: token.refreshToken,
-            idToken: token.idToken,
-            email: token.email,
-            accountId: token.accountId,
-            expiresAt: Date().addingTimeInterval(TimeInterval(token.expiresIn)),
-            lastRefresh: Date()
-        )
-        let account = try await upsertAccount(
-            label: label,
-            credential: credential,
-            providerID: nil
-        )
-        try authJSON.save(credential)
-        var state = try stateStore.load()
-        state.activeAccountID = account.id
-        try stateStore.save(state)
-        return account
-    }
-}
-
-public enum AuthError: Error, CustomStringConvertible {
-    case accountNotFound(String)
-    case credentialMissing(String)
-
-    public var description: String {
-        switch self {
-        case .accountNotFound(let id): return "account not found: \(id)"
-        case .credentialMissing(let id): return "credential missing for account: \(id)"
-        }
     }
 }
 

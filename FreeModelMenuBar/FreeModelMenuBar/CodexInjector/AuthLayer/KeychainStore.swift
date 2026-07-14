@@ -78,26 +78,6 @@ public struct KeychainStore {
             throw KeychainError.osStatus(status, "SecItemDelete")
         }
     }
-
-    public func listAccounts() throws -> [String] {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecReturnAttributes as String: true,
-        ]
-        var items: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &items)
-        switch status {
-        case errSecSuccess:
-            let array = items as? [[String: Any]] ?? []
-            return array.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
-        case errSecItemNotFound:
-            return []
-        default:
-            throw KeychainError.osStatus(status, "SecItemCopyMatching(list)")
-        }
-    }
 }
 
 public enum KeychainError: Error, CustomStringConvertible {

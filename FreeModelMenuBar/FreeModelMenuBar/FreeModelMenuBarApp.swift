@@ -33,8 +33,15 @@ struct FreeModelMenuBarApp: App {
             Label {
                 Text("FreeModel")
             } icon: {
-                Image(systemName: balanceManager.isLoading ? "arrow.triangle.2.circlepath" : "dollarsign.circle.fill")
-                    .loadingPulse(isActive: balanceManager.isLoading)
+                if balanceManager.isLoading {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .loadingPulse(isActive: balanceManager.isLoading)
+                } else {
+                    Image("MenubarIcon")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 22, height: 22)
+                }
             }
             .onAppear {
                 // 如果未配置账号，在应用启动时自动打开设置界面，避免用户因没有窗口误以为程序打不开

@@ -8,11 +8,9 @@
 
 ### 1. 📊 多账户额度与余额监控
 - **多账户独立隔离**：支持同时添加、管理多个不同的 API 账户（支持 FreeModel、DeepSeek、OpenRouter、ModelScope 等）。
-- **双模式额度刷新**：
-  - **网页控制台模式**：通过内置隔离的 WebKit 窗口安全登录 FreeModel 控制台，自动抓取会话 Cookie，无需暴露 API Key。
-  - **API Key 模式**：通过直接调用对应服务商的标准 billing 接口查询额度，提供极速获取体验。
+- **API Key 余额查询**：通过用户配置的余额查询端点 + API Key 自动查询账户余额，支持自定义刷新频率，兼容 OpenRouter、DeepSeek、OpenAI 等多种响应格式。
 - **状态栏直观预警**：直接在 macOS 菜单栏显示当前账号余额。支持自定义额度警戒线，颜色随余额状态动态渐变（绿色 正常 ➡️ 橙色 偏低 ➡️ 红色 告急）。
-- **多维度常用预设**：一键应用主流服务商（FreeModel、DeepSeek、OpenRouter、ModelScope）的 API 地址、控制台及路由预设。
+- **多维度常用预设**：一键应用主流服务商（FreeModel、DeepSeek、OpenRouter、ModelScope）的 API 地址及路由预设。
 
 ### 2. ⚡ 本地 Responses 协议路由中转（Node.js 侧车）
 - **多协议自动转换**：在本地拉起轻量级中转服务（`http://127.0.0.1:{port}/v1`），自动将 Responses 协议请求转换为上游所需协议：
@@ -25,9 +23,8 @@
 - **零依赖与无状态设计**：代理进程纯粹由 Node.js 内置模块实现，零 npm 依赖；所有配置通过环境变量在 Swift 启动进程时直接注入，在磁盘上不留任何临时配置文件。
 
 ### 3. 🛠️ 开发者级控制台 UI
-- **完全对齐的卡片布局**：设置界面各功能模块（账号信息、额度查询、API Key、本地路由、自定义地址等）自适应撑满容器，左右完美垂直对齐，提供原生 macOS 系统级的视觉质感。
+- **完全对齐的卡片布局**：设置界面各功能模块（账号信息、额度查询、API Key、本地路由等）自适应撑满容器，左右完美垂直对齐，提供原生 macOS 系统级的视觉质感。
 - **深色日志控制台**：直观展示最近 50 条代理请求的结构化日志（时间、请求方式、本地模型、状态码、上游响应延迟、报错详情等），并支持一键清除，方便调试。
-- **快捷链接集成**：根据当前选中的账户提供商，动态显示对应服务商的控制台登录入口以及精准的 API 官方文档跳转链接。
 
 ---
 
@@ -86,16 +83,16 @@ FreeModelMenuBar/
 │   ├── RouterManager.swift        # 侧车进程生命周期管理、端口 bind 检测与日志管道
 │   ├── router_sidecar.js          # 本地 Node.js 路由协议中转代理服务器 (Bundle Resource)
 │   ├── BalanceManager.swift       # 余额与额度刷新核心逻辑
-│   ├── KeychainHelper.swift       # Keychain 安全存储工具
+│   ├── AppKeychainStore.swift     # Keychain 安全存储工具
 │   ├── FreeModelTypes.swift       # 共享的实体结构与错误枚举
-│   ├── FreeModelDashboardParser.swift # 网页版数据解析引擎
 │   ├── SettingsView.swift         # 开发者设置主界面 (包括日志控制台)
 │   └── MenuContent.swift          # 状态栏下拉状态卡片与快捷操作
 ├── scripts/                       # 自动化验证与测试套件
 │   ├── check_router_responses_stream.js # 验证流式 SSE 协议翻译
 │   ├── check_router_tool_calls.js       # 验证复杂工具调用与上下文修复
 │   ├── check_account_manager.swift      # 验证账号状态持久化与迁移
-│   └── check_settings_window.swift      # 验证窗口控制器依赖注入
+│   ├── check_settings_window.swift      # 验证窗口控制器依赖注入
+│   └── test_balance_parser.swift        # 余额响应解析器单元测试
 ├── Package.swift                  # Swift SPM 配置
 └── build.sh                       # 一键安全编译与签名部署脚本
 ```

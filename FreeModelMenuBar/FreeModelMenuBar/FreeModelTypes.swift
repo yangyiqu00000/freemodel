@@ -7,77 +7,6 @@
 
 import Foundation
 
-struct StoredCookie: Codable, Equatable, Identifiable {
-    var id: String { "\(domain)|\(path)|\(name)" }
-
-    let name: String
-    let value: String
-    let domain: String
-    let path: String
-    let expiresAt: Date?
-    let isSecure: Bool
-    let isHTTPOnly: Bool
-
-    init(
-        name: String,
-        value: String,
-        domain: String,
-        path: String,
-        expiresAt: Date?,
-        isSecure: Bool,
-        isHTTPOnly: Bool
-    ) {
-        self.name = name
-        self.value = value
-        self.domain = domain
-        self.path = path
-        self.expiresAt = expiresAt
-        self.isSecure = isSecure
-        self.isHTTPOnly = isHTTPOnly
-    }
-
-    init(cookie: HTTPCookie) {
-        self.name = cookie.name
-        self.value = cookie.value
-        self.domain = cookie.domain
-        self.path = cookie.path
-        self.expiresAt = cookie.expiresDate
-        self.isSecure = cookie.isSecure
-        self.isHTTPOnly = cookie.isHTTPOnly
-    }
-
-    var isExpired: Bool {
-        guard let expiresAt else { return false }
-        return expiresAt <= Date()
-    }
-
-    var headerPair: String {
-        let encodedValue = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value
-        return "\(name)=\(encodedValue)"
-    }
-
-    func makeHTTPCookie() -> HTTPCookie? {
-        var properties: [HTTPCookiePropertyKey: Any] = [
-            .name: name,
-            .value: value,
-            .domain: domain,
-            .path: path,
-            .version: "0"
-        ]
-
-        if let expiresAt {
-            properties[.expires] = expiresAt
-        }
-        if isSecure {
-            properties[.secure] = "TRUE"
-        }
-        if isHTTPOnly {
-            properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE"
-        }
-
-        return HTTPCookie(properties: properties)
-    }
-}
 /// 余额信息模型
 struct BalanceInfo: Codable, Equatable {
     let totalGranted: Double
@@ -130,16 +59,9 @@ struct BalanceInfo: Codable, Equatable {
     }
 }
 
-/// 查询余额模式
-enum QueryMode: String, Codable, CaseIterable {
-    case dashboard = "网页控制台"
-    case apiKey = "API Key"
-}
-
 /// API 错误类型
 enum FreeModelError: LocalizedError {
     case invalidAPIKey
-    case dashboardLoginRequired
     case networkError(Error)
     case invalidResponse
     case serverError(Int, String)
@@ -149,8 +71,6 @@ enum FreeModelError: LocalizedError {
         switch self {
         case .invalidAPIKey:
             return "API Key 无效，请在设置中检查"
-        case .dashboardLoginRequired:
-            return "请先登录当前账号的 FreeModel 控制台，然后再刷新余额"
         case .networkError(let error):
             return "网络错误: \(error.localizedDescription)"
         case .invalidResponse:
@@ -159,7 +79,6 @@ enum FreeModelError: LocalizedError {
             return "服务器错误 (\(code)): \(message)"
         case .decodingError:
             return "数据解析失败"
-
         }
     }
 }
@@ -167,7 +86,7 @@ enum FreeModelError: LocalizedError {
 // MARK: - 余额响应解析器
 
 /// 将不同服务商的余额 API JSON 响应统一解析为 BalanceInfo。
-/// 支持格式：OpenRouter / DeepSeek / OpenAI Subscription / OpenAI Credit Grants / 通用 / 简单。
+/// 支持格式：OpenRouter auth/key / OpenRouter credits / DeepSeek / OpenAI Subscription / OpenAI Credit Grants / 通用 / 简单。
 /// 纯函数，无依赖，可直接用于单元测试。
 struct BalanceResponseParser {
     private init() {}
@@ -210,7 +129,7 @@ struct BalanceResponseParser {
             json = dataObj
         }
 
-        // OpenRouter credit 格式
+        // OpenRouter /api/v1/auth/key 格式
         if json["limit_remaining"] != nil {
             let limit = parseDouble(json["limit"])
             let usage = parseDouble(json["usage"])
@@ -219,6 +138,19 @@ struct BalanceResponseParser {
                 totalGranted: limit,
                 totalUsed: usage,
                 totalRemaining: remaining,
+                expiresAt: nil,
+                lastUpdated: Date(),
+                currency: "USD"
+            )
+        }
+
+        // OpenRouter /api/v1/credits 格式: { data: { total_credits, total_usage } }
+        if let totalCredits = optDouble(json, "total_credits") {
+            let totalUsed = optDouble(json, "total_usage") ?? 0
+            return BalanceInfo(
+                totalGranted: totalCredits,
+                totalUsed: totalUsed,
+                totalRemaining: totalCredits - totalUsed,
                 expiresAt: nil,
                 lastUpdated: Date(),
                 currency: "USD"
