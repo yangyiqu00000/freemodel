@@ -74,7 +74,7 @@ xcodebuild \
     CODE_SIGNING_ALLOWED=NO \
     build
 
-APP_PATH="$BUILD_ROOT/DerivedData/Build/Products/Release/FreeModelMenuBar.app"
+APP_PATH="$BUILD_ROOT/DerivedData/Build/Products/Release/FreeModel.app"
 
 if [ -d "$APP_PATH" ]; then
     echo ""

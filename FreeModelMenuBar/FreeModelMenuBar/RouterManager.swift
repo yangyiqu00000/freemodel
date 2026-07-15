@@ -276,7 +276,6 @@ final class RouterManager: ObservableObject {
         var env = ProcessInfo.processInfo.environment
         env["PORT"] = String(port)
         env["UPSTREAM_BASE_URL"] = settings.upstreamBaseURL
-        env["UPSTREAM_API_KEY"] = apiKey
         env["UPSTREAM_MODEL"] = settings.defaultModel
         env["ROUTE_MODEL"] = settings.routeModel
         env["PROXY_MAX_CONCURRENCY"] = String(settings.maxConcurrency ?? 0)
@@ -460,63 +459,59 @@ final class RouterManager: ObservableObject {
     }
 
     private func handleProxyOutput(_ text: String) {
-        Task { @MainActor [weak self] in
-            guard let self = self else { return }
-            self.outputBuffer += text
-            let lines = self.outputBuffer.components(separatedBy: "\n")
-            self.outputBuffer = lines.last ?? ""
+        // 注意：readabilityHandler 已在主线程（Task { @MainActor }）调用本方法，
+        // 因此此处直接操作 @Published 状态，避免二次 runloop 跳转。
+        outputBuffer += text
+        let lines = outputBuffer.components(separatedBy: "\n")
+        outputBuffer = lines.last ?? ""
 
-            for line in lines.dropLast() {
-                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.isEmpty { continue }
+        for line in lines.dropLast() {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { continue }
 
-                // Parse structured JSON log
-                if trimmed.hasPrefix("{") && trimmed.hasSuffix("}") {
-                    if let data = trimmed.data(using: .utf8),
-                       let entry = try? JSONDecoder().decode(RouterLogEntry.self, from: data) {
-                        self.prependingLog(entry)
-                        continue
-                    }
-                }
-
-                // Append raw text logs (usually server startup output)
-                if !trimmed.contains("Starting") && !trimmed.contains("listening") && !trimmed.contains("[Proxy]") {
+            // Parse structured JSON log
+            if trimmed.hasPrefix("{") && trimmed.hasSuffix("}") {
+                if let data = trimmed.data(using: .utf8),
+                   let entry = try? JSONDecoder().decode(RouterLogEntry.self, from: data) {
+                    prependingLog(entry)
                     continue
                 }
-                
-                let rawEntry = RouterLogEntry(
-                    time: Date().formatted(date: .omitted, time: .standard),
-                    method: "INFO",
-                    path: "",
-                    status: 200,
-                    duration: 0,
-                    model: "",
-                    upstream: "",
-                    error: trimmed
-                )
-                self.prependingLog(rawEntry)
             }
-        }
-    }
 
-    private func handleProxyError(_ text: String) {
-        Task { @MainActor [weak self] in
-            guard let self = self else { return }
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty { return }
-
+            // Append raw text logs (usually server startup output)
+            if !trimmed.contains("Starting") && !trimmed.contains("listening") && !trimmed.contains("[Proxy]") {
+                continue
+            }
+            
             let rawEntry = RouterLogEntry(
                 time: Date().formatted(date: .omitted, time: .standard),
-                method: "ERROR",
+                method: "INFO",
                 path: "",
-                status: 500,
+                status: 200,
                 duration: 0,
                 model: "",
                 upstream: "",
                 error: trimmed
             )
-            self.prependingLog(rawEntry)
+            prependingLog(rawEntry)
         }
+    }
+
+    private func handleProxyError(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return }
+
+        let rawEntry = RouterLogEntry(
+            time: Date().formatted(date: .omitted, time: .standard),
+            method: "ERROR",
+            path: "",
+            status: 500,
+            duration: 0,
+            model: "",
+            upstream: "",
+            error: trimmed
+        )
+        prependingLog(rawEntry)
     }
 
     /// 插入一条日志到 logs 顶部，自动截断到最多 50 条
@@ -531,8 +526,8 @@ final class RouterManager: ObservableObject {
         // 日志在 SwiftUI 的 @Published 数组上更新，需要在主线程操作。
         // 主线程直接写入以避免一次额外的 runloop 延迟（启动期连续日志尤为明显），
         // 后台线程（如 Pipe 读取回调）才走 dispatch。
-        let write = { [weak self] in
-            guard let self = self else { return }
+        let write: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
             let entry = RouterLogEntry(
                 time: Date().formatted(date: .omitted, time: .standard),
                 method: "SYS",
@@ -560,6 +555,17 @@ final class RouterManager: ObservableObject {
             name: NSWorkspace.didWakeNotification,
             object: nil
         )
+        // App 退出时停止路由子进程，防止遗留 node 进程占用端口
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleWillTerminate),
+            name: NSApplication.willTerminateNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleWillTerminate() {
+        stopProxy()
     }
 
     @objc private func handleWake() {
@@ -583,6 +589,10 @@ final class RouterManager: ObservableObject {
     private func sendConfigToSidecar(activeAccount: ProviderAccount) {
         guard let pipe = runningInputPipe else {
             appendLog("发送配置失败：写入管道不可用。")
+            return
+        }
+        guard runningProcess?.isRunning == true else {
+            appendLog("发送配置失败：代理进程已退出，将等待自动重启。")
             return
         }
 
@@ -625,8 +635,12 @@ final class RouterManager: ObservableObject {
             if var jsonString = String(data: data, encoding: .utf8) {
                 jsonString.append("\n")
                 if let stringData = jsonString.data(using: .utf8) {
-                    try? pipe.fileHandleForWriting.write(contentsOf: stringData)
-                    appendLog("已通过管道动态更新代理配置 (备选渠道数: \(backupInfos.count))")
+                    do {
+                        try pipe.fileHandleForWriting.write(contentsOf: stringData)
+                        appendLog("已通过管道动态更新代理配置 (备选渠道数: \(backupInfos.count))")
+                    } catch {
+                        appendLog("管道写入失败，代理进程可能已退出: \(error.localizedDescription)")
+                    }
                 }
             }
         } catch {
@@ -635,11 +649,14 @@ final class RouterManager: ObservableObject {
     }
 
     private func killOrphanedProxies() {
+        // 只杀掉本 App Bundle 内自带的 router_sidecar.js，避免误伤其他进程/副本。
+        let pattern = Bundle.main.path(forResource: "router_sidecar", ofType: "js") ?? "router_sidecar.js"
+
         let pkillURL = URL(fileURLWithPath: "/usr/bin/pkill")
         guard FileManager.default.fileExists(atPath: pkillURL.path) else { return }
         let task = Process()
         task.executableURL = pkillURL
-        task.arguments = ["-f", "router_sidecar.js"]
+        task.arguments = ["-f", pattern]
         try? task.run()
         task.waitUntilExit()
     }

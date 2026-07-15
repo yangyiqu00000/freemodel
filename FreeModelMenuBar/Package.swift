@@ -15,7 +15,17 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "FreeModelMenuBar",
-            path: "FreeModelMenuBar"
+            path: "FreeModelMenuBar",
+            exclude: [
+                "router_sidecar.js",
+                "Assets.xcassets",
+                "Info.plist"
+            ]
+        ),
+        .testTarget(
+            name: "FreeModelMenuBarTests",
+            dependencies: ["FreeModelMenuBar"],
+            path: "FreeModelMenuBarTests"
         )
     ]
 )

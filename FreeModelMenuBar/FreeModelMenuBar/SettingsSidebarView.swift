@@ -28,9 +28,12 @@ struct SettingsSidebarView: View {
         .sheet(isPresented: $showAddAccount) {
             AddAccountSheet(
                 defaultLabel: "新账号 \(shortNow())",
-                onPickProvider: { label, providerID, providerDisplayName in
+                onCreate: { label, apiBaseURL in
                     showAddAccount = false
-                    commitAccountCreation(label: label, providerID: providerID, providerDisplayName: providerDisplayName)
+                    let finalLabel = Self.trimmedOrFallback(label, fallback: "新账号 \(shortNow())")
+                    let account = accountManager.createAccount(displayName: finalLabel, apiBaseURL: apiBaseURL)
+                    selectAccountAndSync(id: account.id)
+                    showToast("已添加：\(account.displayName)", at: $accountToast)
                 },
                 onCancel: { showAddAccount = false }
             )
@@ -260,13 +263,6 @@ struct SettingsSidebarView: View {
         return status
     }
 
-    private func commitAccountCreation(label: String, providerID: String, providerDisplayName: String) {
-        let finalLabel = Self.trimmedOrFallback(label, fallback: "新账号 \(shortNow())")
-        let account = accountManager.createAccount(displayName: finalLabel, providerID: providerID)
-        selectAccountAndSync(id: account.id)
-        showToast("已添加：\(account.displayName) · \(providerDisplayName)", at: $accountToast)
-    }
-
     private func commitCodexOfficialCreation(label: String) {
         let finalLabel = Self.trimmedOrFallback(label, fallback: "新配置 \(shortNow())")
         codexInjectionLayer.prepareOfficialLoginSession(label: finalLabel)
@@ -386,150 +382,6 @@ struct SettingsSidebarView: View {
         toastState.showToast(value, at: binding, seconds: seconds)
     }
 }
-
-// MARK: - AddAccountSheet
-
-private struct AddAccountSheet: View {
-    let defaultLabel: String
-    let onPickProvider: (_ label: String, _ providerID: String, _ providerDisplayName: String) -> Void
-    let onCancel: () -> Void
-
-    @State private var label: String = ""
-    @State private var labelDidInit: Bool = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.relaxed) {
-            HStack {
-                fieldLabel("名称")
-                TextField("例如：我的 DeepSeek", text: $label)
-                    .textFieldStyle(.roundedBorder)
-            }
-
-            VStack(alignment: .leading, spacing: Spacing.tight) {
-                Text("种类")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                LazyVGrid(columns: [
-                    GridItem(.flexible(), spacing: 6),
-                    GridItem(.flexible(), spacing: 6)
-                ], spacing: 6) {
-                    Button { onPickProvider(label, "freemodel", "FreeModel 网页") } label: {
-                        Label("FreeModel 网页", systemImage: "globe").frame(maxWidth: .infinity)
-                    }
-                    Button { onPickProvider(label, "deepseek", "DeepSeek API") } label: {
-                        Label("DeepSeek API", systemImage: "key.fill").frame(maxWidth: .infinity)
-                    }
-                    Button { onPickProvider(label, "openrouter", "OpenRouter API") } label: {
-                        Label("OpenRouter API", systemImage: "arrow.triangle.branch").frame(maxWidth: .infinity)
-                    }
-                    Button { onPickProvider(label, "modelscope", "ModelScope API") } label: {
-                        Label("ModelScope API", systemImage: "cube").frame(maxWidth: .infinity)
-                    }
-                }
-            }
-
-            HStack {
-                Spacer()
-                Button("取消", action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .font(.caption)
-        .padding(Spacing.loose)
-        .frame(width: 360)
-        .onAppear {
-            if !labelDidInit {
-                label = defaultLabel
-                labelDidInit = true
-            }
-        }
-    }
-
-    private func fieldLabel(_ text: String) -> some View {
-        Text(text)
-            .frame(width: 56, alignment: .leading)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-    }
-}
-
-// MARK: - AddCodexConfigSheet
-
-private struct AddCodexConfigSheet: View {
-    let defaultLabel: String
-    let defaultProviderID: String
-    let onPickOfficial: (_ label: String) -> Void
-    let onPickThirdParty: (_ label: String, _ providerID: String) -> Void
-    let onCancel: () -> Void
-
-    @State private var label: String = ""
-    @State private var providerID: String = ""
-    @State private var didInit: Bool = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.relaxed) {
-            HStack {
-                fieldLabel("标签")
-                TextField("例如：本地 relay", text: $label)
-                    .textFieldStyle(.roundedBorder)
-            }
-            HStack {
-                fieldLabel("Provider")
-                TextField("例如：local-relay", text: $providerID)
-                    .textFieldStyle(.roundedBorder)
-            }
-
-            VStack(alignment: .leading, spacing: Spacing.tight) {
-                Text("种类")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                LazyVGrid(columns: [
-                    GridItem(.flexible(), spacing: 6),
-                    GridItem(.flexible(), spacing: 6)
-                ], spacing: 6) {
-                    Button {
-                        onPickOfficial(label)
-                    } label: {
-                        Label("官方", systemImage: "person.crop.circle.badge.checkmark")
-                            .frame(maxWidth: .infinity)
-                    }
-                    Button {
-                        onPickThirdParty(label, providerID)
-                    } label: {
-                        Label("第三方", systemImage: "square.and.pencil")
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-
-            HStack {
-                Spacer()
-                Button("取消", action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .font(.caption)
-        .padding(Spacing.loose)
-        .frame(width: 360)
-        .onAppear {
-            if !didInit {
-                label = defaultLabel
-                providerID = defaultProviderID
-                didInit = true
-            }
-        }
-    }
-
-    private func fieldLabel(_ text: String) -> some View {
-        Text(text)
-            .frame(width: 64, alignment: .leading)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-    }
-}
-
 
 // MARK: - Sidebar reorder drop delegates
 

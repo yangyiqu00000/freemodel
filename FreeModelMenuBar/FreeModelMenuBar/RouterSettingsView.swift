@@ -7,48 +7,6 @@
 
 import SwiftUI
 
-// MARK: - Provider Preset（4 种预设，1 次点击设齐 6 个字段）
-
-enum ProviderPreset: String, CaseIterable, Identifiable {
-    case freeModel = "FreeModel"
-    case deepseek = "DeepSeek"
-    case openRouter = "OpenRouter"
-    case modelScope = "ModelScope"
-    var id: String { rawValue }
-
-    struct Config {
-        let apiURL: String
-        let dashboardURL: String
-        let routerUpstream: String
-        let defaultModel: String
-        let routeModel: String
-        let recommendedConcurrency: Int
-        let recommendedMinIntervalMs: Int
-    }
-
-    var providerID: String {
-        switch self {
-        case .freeModel: return "freemodel"
-        case .deepseek: return "deepseek"
-        case .openRouter: return "openrouter"
-        case .modelScope: return "modelscope"
-        }
-    }
-
-    var config: Config {
-        let spec = ProviderSpec.preset(for: providerID)
-        return Config(
-            apiURL: spec.apiBaseURL,
-            dashboardURL: spec.dashboardURL,
-            routerUpstream: spec.upstreamBaseURL,
-            defaultModel: spec.defaultModel,
-            routeModel: spec.routeModel,
-            recommendedConcurrency: spec.recommendedConcurrency,
-            recommendedMinIntervalMs: spec.recommendedMinIntervalMs
-        )
-    }
-}
-
 // MARK: - RouterEditingState（替代 16 个独立 @State）
 
 struct RouterEditingState: Equatable {
@@ -71,7 +29,7 @@ extension RouterEditingState {
         self.routeModel = settings.routeModel
         self.defaultModel = settings.defaultModel
         self.streaming = settings.supportsStreaming
-        self.failoverEnabled = settings.isFailoverEnabled ?? true
+        self.failoverEnabled = settings.isFailoverEnabled
         self.maxConcurrency = String(settings.maxConcurrency ?? 0)
         self.minIntervalMs = String(settings.minIntervalMs ?? 0)
     }
@@ -173,17 +131,6 @@ struct RouterSettingsView: View {
             if !hasAPIKey {
                 missingAPIKeyWarning
             }
-
-            // Preset chips
-            HStack(spacing: 6) {
-                Text("预设:")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ForEach(ProviderPreset.allCases) { preset in
-                    providerPresetChip(preset: preset)
-                }
-            }
-            .padding(.bottom, Spacing.tight)
 
             if editing.enabled {
                 routerFields
@@ -372,40 +319,6 @@ struct RouterSettingsView: View {
                 textField
             }
         }
-    }
-
-    private func isPresetActive(_ preset: ProviderPreset) -> Bool {
-        account?.apiBaseURL == preset.config.apiURL
-    }
-
-    private func providerPresetChip(preset: ProviderPreset) -> some View {
-        let active = isPresetActive(preset)
-        return Group {
-            if active {
-                Button(preset.rawValue) { applyProviderPreset(preset) }
-                    .buttonStyle(.borderedProminent)
-                    .help("当前账号正在使用此预设")
-            } else {
-                Button(preset.rawValue) { applyProviderPreset(preset) }
-                    .buttonStyle(.bordered)
-                    .help("1 次点击套用 \(preset.rawValue) 的 URL+路由+默认模型+Streaming+Failover")
-            }
-        }
-        .controlSize(.small)
-    }
-
-    private func applyProviderPreset(_ preset: ProviderPreset) {
-        let cfg = preset.config
-        accountManager.updateURLs(apiURL: cfg.apiURL, dashboardURL: cfg.dashboardURL, for: accountID)
-        editing.upstreamURL = cfg.routerUpstream
-        editing.defaultModel = cfg.defaultModel
-        editing.routeModel = cfg.routeModel
-        editing.streaming = true
-        editing.failoverEnabled = true
-        editing.maxConcurrency = String(cfg.recommendedConcurrency)
-        editing.minIntervalMs = String(cfg.recommendedMinIntervalMs)
-        saveRouterSettings()
-        loadFromAccount()
     }
 
     private func saveRouterSettings() {

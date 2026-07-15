@@ -200,6 +200,7 @@ public final class AppLayer: ObservableObject {
             persistInjectionState()
             startSyncWatching()
         } catch {
+            print("[AppLayer] activateConfiguration 失败: \(error)")
             // 激活失败：文件写入错误。activeInjection 保持不变。
         }
     }
@@ -210,6 +211,7 @@ public final class AppLayer: ObservableObject {
             activeInjection = nil
             persistInjectionState()
         } catch {
+            print("[AppLayer] deactivate 失败: \(error)")
             // 停用失败：文件删除错误。activeInjection 保持不变。
         }
     }
@@ -286,7 +288,11 @@ public final class AppLayer: ObservableObject {
         snap.configurations = injectionConfigurations
         snap.activeConfigurationID = activeInjection?.configurationID
         snap.activeActivatedAt = activeInjection?.activatedAt
-        try? injectionStore.save(snap)
+        do {
+            try injectionStore.save(snap)
+        } catch {
+            print("[AppLayer] persistInjectionState 持久化失败: \(error)")
+        }
     }
 
     private func readCurrentAuthJSONText() throws -> String {
@@ -348,7 +354,7 @@ public final class AppLayer: ObservableObject {
             "sandbox_mode", "model_provider", "model ", "disable_response_storage",
             "experimental_bearer_token", "notify ",
         ]
-        var lines = toml.components(separatedBy: "\n")
+        let lines = toml.components(separatedBy: "\n")
         var inProvider = false
         var misplaced: [(idx: Int, content: String)] = []
         var seenProviderHeaders: Set<String> = []
@@ -367,7 +373,8 @@ public final class AppLayer: ObservableObject {
                 inProvider = true
                 continue
             }
-            if s.hasPrefix("[") && !s.hasPrefix("[[ ") {
+            // 任何其它 section header（含 [table] 与 [[array-of-tables]]）都退出 provider 段
+            if s.hasPrefix("[") {
                 if let start = dupStart {
                     duplicateRanges.append((start, i))
                     dupStart = nil
@@ -419,7 +426,7 @@ public final class AppLayer: ObservableObject {
         var insertPos = newLines.count
         for (i, line) in newLines.enumerated() {
             let s = line.trimmingCharacters(in: .whitespaces)
-            if s.hasPrefix("[") && !s.hasPrefix("[[ ") {
+            if s.hasPrefix("[") {
                 insertPos = i
                 break
             }

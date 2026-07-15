@@ -17,7 +17,7 @@ struct FreeModelMenuBarApp: App {
         let accountManager = AccountManager()
         let balanceManager = BalanceManager(accountManager: accountManager)
         let routerManager = RouterManager(accountManager: accountManager)
-        
+
         _accountManager = StateObject(wrappedValue: accountManager)
         _balanceManager = StateObject(wrappedValue: balanceManager)
         _routerManager = StateObject(wrappedValue: routerManager)
@@ -60,4 +60,3 @@ struct FreeModelMenuBarApp: App {
         // 设置窗口通过 SettingsWindowController 手动管理
     }
 }
-

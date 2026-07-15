@@ -27,6 +27,10 @@ FreeModelMenuBar/.build/
 *.swo
 *~
 
+# AI 编码助手临时目录
+.codebuddy/
+.zcode/
+
 # Node.js (router_sidecar.js 依赖)
 node_modules/
 npm-debug.log*

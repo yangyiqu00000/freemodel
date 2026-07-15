@@ -4,7 +4,6 @@
 //
 //  主 App 的 API Key 专用 Keychain 封装。
 //  替代已废弃的 KeychainHelper（静默失败 + 纯文本存在 UserDefaults 的问题）。
-//  模式参考 CodexInjector/AuthLayer/KeychainStore。
 //
 
 import Foundation

@@ -22,6 +22,7 @@
 			<key>targets</key>
 			<array>
 				<string>nativeTarget</string>
+				<string>testTarget</string>
 			</array>
 		</dict>
 
@@ -33,6 +34,7 @@
 			<key>children</key>
 			<array>
 				<string>sourceGroup</string>
+				<string>testGroup</string>
 				<string>productsGroup</string>
 			</array>
 		</dict>
@@ -45,7 +47,9 @@
 			<key>children</key>
 			<array>
 				<string>fileApp</string>
-				<string>fileTypes</string>
+				<string>fileBalanceInfo</string>
+				<string>fileFreeModelError</string>
+				<string>fileBalanceResponseParser</string>
 				<string>fileAccountManager</string>
 				<string>fileAppKeychainStore</string>
 				<string>fileBalanceManager</string>
@@ -57,29 +61,18 @@
 				<string>fileCodeEditorView</string>
 				<string>fileCodexInjectionSettingsView</string>
 				<string>fileAppLayer</string>
-				<string>fileAuthCredential</string>
-				<string>fileAuthJSONStore</string>
-				<string>fileAuthLayer</string>
 				<string>fileCodexHomeLocator</string>
-				<string>fileKeychainStore</string>
-				<string>fileOAuthDeviceFlow</string>
 				<string>fileFileSystemSupport</string>
-				<string>fileTOMLParser</string>
-				<string>fileTOMLSerializer</string>
-				<string>fileTOMLTableEquatable</string>
-				<string>fileTOMLTableNested</string>
-				<string>fileTOMLValue</string>
-				<string>fileCodexConfigFile</string>
-				<string>fileConfigLayer</string>
-				<string>fileProvider</string>
-				<string>fileProviderCatalogStore</string>
-				<string>fileProviderLayer</string>
 				<string>fileSemanticColors</string>
 				<string>fileStatusBadge</string>
-				<string>fileViewExtensions</string>
+				<string>fileAppTypography</string>
+				<string>fileSpacing</string>
+				<string>fileViewModifiers</string>
 				<string>fileRouterSettingsView</string>
 				<string>fileLogsConsoleView</string>
 				<string>fileSettingsSidebarView</string>
+				<string>fileAddAccountSheet</string>
+				<string>fileAddCodexConfigSheet</string>
 				<string>fileAccountSettingsView</string>
 				<string>fileRouterSidecar</string>
 				<string>fileAssets</string>
@@ -192,6 +185,8 @@
 				<string>YES</string>
 				<key>SWIFT_VERSION</key>
 				<string>5.0</string>
+				<key>ENABLE_TESTABILITY</key>
+				<string>YES</string>
 			</dict>
 			<key>name</key>
 			<string>Debug</string>
@@ -277,7 +272,9 @@
 			<key>files</key>
 			<array>
 				<string>buildFileApp</string>
-				<string>buildFileTypes</string>
+				<string>buildFileBalanceInfo</string>
+				<string>buildFileFreeModelError</string>
+				<string>buildFileBalanceResponseParser</string>
 				<string>buildFileAccountManager</string>
 				<string>buildFileAppKeychainStore</string>
 				<string>buildFileBalanceManager</string>
@@ -289,29 +286,18 @@
 				<string>buildFileCodeEditorView</string>
 				<string>buildFileCodexInjectionSettingsView</string>
 				<string>buildFileAppLayer</string>
-				<string>buildFileAuthCredential</string>
-				<string>buildFileAuthJSONStore</string>
-				<string>buildFileAuthLayer</string>
 				<string>buildFileCodexHomeLocator</string>
-				<string>buildFileKeychainStore</string>
-				<string>buildFileOAuthDeviceFlow</string>
 				<string>buildFileFileSystemSupport</string>
-				<string>buildFileTOMLParser</string>
-				<string>buildFileTOMLSerializer</string>
-				<string>buildFileTOMLTableEquatable</string>
-				<string>buildFileTOMLTableNested</string>
-				<string>buildFileTOMLValue</string>
-				<string>buildFileCodexConfigFile</string>
-				<string>buildFileConfigLayer</string>
-				<string>buildFileProvider</string>
-				<string>buildFileProviderCatalogStore</string>
-				<string>buildFileProviderLayer</string>
 				<string>buildFileSemanticColors</string>
 				<string>buildFileStatusBadge</string>
-				<string>buildFileViewExtensions</string>
+				<string>buildFileAppTypography</string>
+				<string>buildFileSpacing</string>
+				<string>buildFileViewModifiers</string>
 				<string>buildFileRouterSettingsView</string>
 				<string>buildFileLogsConsoleView</string>
 				<string>buildFileSettingsSidebarView</string>
+				<string>buildFileAddAccountSheet</string>
+				<string>buildFileAddCodexConfigSheet</string>
 				<string>buildFileAccountSettingsView</string>
 			</array>
 			<key>runOnlyForDeploymentPostprocessing</key>
@@ -367,7 +353,7 @@
 			<string>fileApp</string>
 		</dict>
 
-		<key>fileTypes</key>
+		<key>fileBalanceInfo</key>
 		<dict>
 			<key>isa</key>
 			<string>PBXFileReference</string>
@@ -376,18 +362,64 @@
 			<key>lastKnownFileType</key>
 			<string>sourcecode.swift</string>
 			<key>name</key>
-			<string>FreeModelTypes.swift</string>
+			<string>BalanceInfo.swift</string>
 			<key>path</key>
-			<string>FreeModelTypes.swift</string>
+			<string>BalanceInfo.swift</string>
 			<key>sourceTree</key>
 			<string>&lt;group&gt;</string>
 		</dict>
-		<key>buildFileTypes</key>
+		<key>buildFileBalanceInfo</key>
 		<dict>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 			<key>fileRef</key>
-			<string>fileTypes</string>
+			<string>fileBalanceInfo</string>
+		</dict>
+
+		<key>fileFreeModelError</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>FreeModelError.swift</string>
+			<key>path</key>
+			<string>FreeModelError.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileFreeModelError</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileFreeModelError</string>
+		</dict>
+
+		<key>fileBalanceResponseParser</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>BalanceResponseParser.swift</string>
+			<key>path</key>
+			<string>BalanceResponseParser.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileBalanceResponseParser</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileBalanceResponseParser</string>
 		</dict>
 
 		<key>fileAccountManager</key>
@@ -687,74 +719,7 @@
 			<string>fileAppLayer</string>
 		</dict>
 
-		<key>fileAuthCredential</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>AuthCredential.swift</string>
-			<key>path</key>
-			<string>CodexInjector/AuthLayer/AuthCredential.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileAuthCredential</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileAuthCredential</string>
-		</dict>
 
-		<key>fileAuthJSONStore</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>AuthJSONStore.swift</string>
-			<key>path</key>
-			<string>CodexInjector/AuthLayer/AuthJSONStore.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileAuthJSONStore</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileAuthJSONStore</string>
-		</dict>
-
-		<key>fileAuthLayer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>AuthLayer.swift</string>
-			<key>path</key>
-			<string>CodexInjector/AuthLayer/AuthLayer.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileAuthLayer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileAuthLayer</string>
-		</dict>
 
 		<key>fileCodexHomeLocator</key>
 		<dict>
@@ -767,7 +732,7 @@
 			<key>name</key>
 			<string>CodexHomeLocator.swift</string>
 			<key>path</key>
-			<string>CodexInjector/AuthLayer/CodexHomeLocator.swift</string>
+			<string>CodexInjector/CodexInjectorSupport/CodexHomeLocator.swift</string>
 			<key>sourceTree</key>
 			<string>&lt;group&gt;</string>
 		</dict>
@@ -779,51 +744,7 @@
 			<string>fileCodexHomeLocator</string>
 		</dict>
 
-		<key>fileKeychainStore</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>KeychainStore.swift</string>
-			<key>path</key>
-			<string>CodexInjector/AuthLayer/KeychainStore.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileKeychainStore</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileKeychainStore</string>
-		</dict>
 
-		<key>fileOAuthDeviceFlow</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>OAuthDeviceFlow.swift</string>
-			<key>path</key>
-			<string>CodexInjector/AuthLayer/OAuthDeviceFlow.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileOAuthDeviceFlow</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileOAuthDeviceFlow</string>
-		</dict>
 
 		<key>fileFileSystemSupport</key>
 		<dict>
@@ -848,236 +769,9 @@
 			<string>fileFileSystemSupport</string>
 		</dict>
 
-		<key>fileTOMLParser</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>TOMLParser.swift</string>
-			<key>path</key>
-			<string>CodexInjector/CodexInjectorSupport/TOMLParser.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileTOMLParser</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileTOMLParser</string>
-		</dict>
 
-		<key>fileTOMLSerializer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>TOMLSerializer.swift</string>
-			<key>path</key>
-			<string>CodexInjector/CodexInjectorSupport/TOMLSerializer.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileTOMLSerializer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileTOMLSerializer</string>
-		</dict>
 
-		<key>fileTOMLTableEquatable</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>TOMLTableEquatable.swift</string>
-			<key>path</key>
-			<string>CodexInjector/CodexInjectorSupport/TOMLTableEquatable.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileTOMLTableEquatable</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileTOMLTableEquatable</string>
-		</dict>
 
-		<key>fileTOMLTableNested</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>TOMLTableNested.swift</string>
-			<key>path</key>
-			<string>CodexInjector/CodexInjectorSupport/TOMLTableNested.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileTOMLTableNested</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileTOMLTableNested</string>
-		</dict>
-
-		<key>fileTOMLValue</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>TOMLValue.swift</string>
-			<key>path</key>
-			<string>CodexInjector/CodexInjectorSupport/TOMLValue.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileTOMLValue</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileTOMLValue</string>
-		</dict>
-
-		<key>fileCodexConfigFile</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>CodexConfigFile.swift</string>
-			<key>path</key>
-			<string>CodexInjector/ConfigLayer/CodexConfigFile.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileCodexConfigFile</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileCodexConfigFile</string>
-		</dict>
-
-		<key>fileConfigLayer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>ConfigLayer.swift</string>
-			<key>path</key>
-			<string>CodexInjector/ConfigLayer/ConfigLayer.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileConfigLayer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileConfigLayer</string>
-		</dict>
-
-		<key>fileProvider</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>Provider.swift</string>
-			<key>path</key>
-			<string>CodexInjector/ProviderLayer/Provider.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileProvider</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileProvider</string>
-		</dict>
-
-		<key>fileProviderCatalogStore</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>ProviderCatalogStore.swift</string>
-			<key>path</key>
-			<string>CodexInjector/ProviderLayer/ProviderCatalogStore.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>buildFileProviderCatalogStore</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileProviderCatalogStore</string>
-		</dict>
-
-		<key>fileProviderLayer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
-			<key>name</key>
-			<string>ProviderLayer.swift</string>
-			<key>path</key>
-			<string>CodexInjector/ProviderLayer/ProviderLayer.swift</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		
-		<key>buildFileProviderLayer</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>fileProviderLayer</string>
-		</dict>
 
 		<key>fileSemanticColors</key>
 		<dict>
@@ -1125,7 +819,7 @@
 			<string>fileStatusBadge</string>
 		</dict>
 
-		<key>fileViewExtensions</key>
+		<key>fileAppTypography</key>
 		<dict>
 			<key>isa</key>
 			<string>PBXFileReference</string>
@@ -1134,18 +828,64 @@
 			<key>lastKnownFileType</key>
 			<string>sourcecode.swift</string>
 			<key>name</key>
-			<string>ViewExtensions.swift</string>
+			<string>AppTypography.swift</string>
 			<key>path</key>
-			<string>ViewExtensions.swift</string>
+			<string>AppTypography.swift</string>
 			<key>sourceTree</key>
 			<string>&lt;group&gt;</string>
 		</dict>
-		<key>buildFileViewExtensions</key>
+		<key>buildFileAppTypography</key>
 		<dict>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 			<key>fileRef</key>
-			<string>fileViewExtensions</string>
+			<string>fileAppTypography</string>
+		</dict>
+
+		<key>fileSpacing</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>Spacing.swift</string>
+			<key>path</key>
+			<string>Spacing.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileSpacing</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileSpacing</string>
+		</dict>
+
+		<key>fileViewModifiers</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>ViewModifiers.swift</string>
+			<key>path</key>
+			<string>ViewModifiers.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileViewModifiers</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileViewModifiers</string>
 		</dict>
 
 		<key>fileRouterSettingsView</key>
@@ -1217,6 +957,52 @@
 			<string>fileSettingsSidebarView</string>
 		</dict>
 
+		<key>fileAddAccountSheet</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>AddAccountSheet.swift</string>
+			<key>path</key>
+			<string>AddAccountSheet.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileAddAccountSheet</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileAddAccountSheet</string>
+		</dict>
+
+		<key>fileAddCodexConfigSheet</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>AddCodexConfigSheet.swift</string>
+			<key>path</key>
+			<string>AddCodexConfigSheet.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileAddCodexConfigSheet</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileAddCodexConfigSheet</string>
+		</dict>
+
 		<key>fileAccountSettingsView</key>
 		<dict>
 			<key>isa</key>
@@ -1238,6 +1024,273 @@
 			<string>PBXBuildFile</string>
 			<key>fileRef</key>
 			<string>fileAccountSettingsView</string>
+		</dict>
+
+		<!-- Test Target -->
+		<key>testGroup</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXGroup</string>
+			<key>children</key>
+			<array>
+				<string>fileTestBalanceResponseParser</string>
+				<string>fileTestProviderSpec</string>
+				<string>fileTestFreeModelError</string>
+				<string>fileTestAccountManager</string>
+			</array>
+			<key>name</key>
+			<string>FreeModelMenuBarTests</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+
+		<key>fileTestBalanceResponseParser</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>BalanceResponseParserTests.swift</string>
+			<key>path</key>
+			<string>FreeModelMenuBarTests/BalanceResponseParserTests.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileTestBalanceResponseParser</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileTestBalanceResponseParser</string>
+		</dict>
+
+		<key>fileTestProviderSpec</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>ProviderSpecTests.swift</string>
+			<key>path</key>
+			<string>FreeModelMenuBarTests/ProviderSpecTests.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileTestProviderSpec</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileTestProviderSpec</string>
+		</dict>
+
+		<key>fileTestFreeModelError</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>FreeModelErrorTests.swift</string>
+			<key>path</key>
+			<string>FreeModelMenuBarTests/FreeModelErrorTests.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileTestFreeModelError</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileTestFreeModelError</string>
+		</dict>
+
+		<key>fileTestAccountManager</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>fileEncoding</key>
+			<string>4</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>name</key>
+			<string>AccountManagerTests.swift</string>
+			<key>path</key>
+			<string>FreeModelMenuBarTests/AccountManagerTests.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>buildFileTestAccountManager</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>fileTestAccountManager</string>
+		</dict>
+
+		<!-- Test Sources Build Phase -->
+		<key>testSourcesPhase</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXSourcesBuildPhase</string>
+			<key>files</key>
+			<array>
+				<string>buildFileTestBalanceResponseParser</string>
+				<string>buildFileTestProviderSpec</string>
+				<string>buildFileTestFreeModelError</string>
+				<string>buildFileTestAccountManager</string>
+			</array>
+			<key>runOnlyForDeploymentPostprocessing</key>
+			<string>0</string>
+		</dict>
+
+		<!-- Test Frameworks Build Phase -->
+		<key>testFrameworksPhase</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFrameworksBuildPhase</string>
+			<key>files</key>
+			<array/>
+			<key>runOnlyForDeploymentPostprocessing</key>
+			<string>0</string>
+		</dict>
+
+		<!-- Test Native Target -->
+		<key>testTarget</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXNativeTarget</string>
+			<key>buildConfigurationList</key>
+			<string>testConfigList</string>
+			<key>buildPhases</key>
+				<array>
+					<string>testSourcesPhase</string>
+					<string>testFrameworksPhase</string>
+				</array>
+				<key>dependencies</key>
+				<array>
+					<string>testAppDependency</string>
+				</array>
+				<key>name</key>
+				<string>FreeModelMenuBarTests</string>
+			<key>productReference</key>
+			<string>testProductRef</string>
+			<key>productType</key>
+			<string>com.apple.product-type.bundle.unit-test</string>
+		</dict>
+
+		<!-- Test -> App Target Dependency -->
+		<key>testAppDependency</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXTargetDependency</string>
+			<key>target</key>
+			<string>nativeTarget</string>
+		</dict>
+
+		<!-- Test Build Configurations -->
+		<key>testConfigList</key>
+		<dict>
+			<key>isa</key>
+			<string>XCConfigurationList</string>
+			<key>buildConfigurations</key>
+			<array>
+				<string>testDebugConfig</string>
+				<string>testReleaseConfig</string>
+			</array>
+		</dict>
+
+		<key>testDebugConfig</key>
+		<dict>
+			<key>isa</key>
+			<string>XCBuildConfiguration</string>
+			<key>buildSettings</key>
+			<dict>
+				<key>CODE_SIGN_STYLE</key>
+				<string>Automatic</string>
+				<key>COMBINE_HIDPI_IMAGES</key>
+				<string>YES</string>
+				<key>DEVELOPMENT_TEAM</key>
+				<string></string>
+				<key>ENABLE_HARDENED_RUNTIME</key>
+				<string>NO</string>
+				<key>GENERATE_INFOPLIST_FILE</key>
+				<string>YES</string>
+				<key>MACOSX_DEPLOYMENT_TARGET</key>
+				<string>13.0</string>
+				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
+				<string>com.freemodel.menubar.tests</string>
+				<key>BUNDLE_LOADER</key>
+				<string>$(TEST_HOST)</string>
+				<key>TEST_HOST</key>
+				<string>$(BUILT_PRODUCTS_DIR)/FreeModel.app/Contents/MacOS/FreeModel</string>
+				<key>PRODUCT_NAME</key>
+				<string>$(TARGET_NAME)</string>
+				<key>SWIFT_EMIT_LOC_STRINGS</key>
+				<string>NO</string>
+				<key>SWIFT_VERSION</key>
+				<string>5.0</string>
+			</dict>
+			<key>name</key>
+			<string>Debug</string>
+		</dict>
+
+		<key>testReleaseConfig</key>
+		<dict>
+			<key>isa</key>
+			<string>XCBuildConfiguration</string>
+			<key>buildSettings</key>
+			<dict>
+				<key>CODE_SIGN_STYLE</key>
+				<string>Automatic</string>
+				<key>COMBINE_HIDPI_IMAGES</key>
+				<string>YES</string>
+				<key>DEVELOPMENT_TEAM</key>
+				<string></string>
+				<key>ENABLE_HARDENED_RUNTIME</key>
+				<string>YES</string>
+				<key>GENERATE_INFOPLIST_FILE</key>
+				<string>YES</string>
+				<key>MACOSX_DEPLOYMENT_TARGET</key>
+				<string>13.0</string>
+				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
+				<string>com.freemodel.menubar.tests</string>
+				<key>BUNDLE_LOADER</key>
+				<string>$(TEST_HOST)</string>
+				<key>TEST_HOST</key>
+				<string>$(BUILT_PRODUCTS_DIR)/FreeModel.app/Contents/MacOS/FreeModel</string>
+				<key>PRODUCT_NAME</key>
+				<string>$(TARGET_NAME)</string>
+				<key>SWIFT_EMIT_LOC_STRINGS</key>
+				<string>NO</string>
+				<key>SWIFT_VERSION</key>
+				<string>5.0</string>
+			</dict>
+			<key>name</key>
+			<string>Release</string>
+		</dict>
+
+		<!-- Test Product Reference -->
+		<key>testProductRef</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>explicitFileType</key>
+			<string>wrapper.cfbundle</string>
+			<key>includeInIndex</key>
+			<string>0</string>
+			<key>path</key>
+			<string>FreeModelMenuBarTests.xctest</string>
+			<key>sourceTree</key>
+			<string>BUILT_PRODUCTS_DIR</string>
 		</dict>
 
 		<!-- Product Reference -->

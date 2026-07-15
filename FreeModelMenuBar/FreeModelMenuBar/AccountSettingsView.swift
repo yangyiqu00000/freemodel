@@ -39,6 +39,8 @@ struct AccountSettingsView: View {
     @State private var balanceQueryURLInput: String = ""
     @State private var initialBalanceQueryURL: String = ""
     @State private var selectedRefreshInterval: TimeInterval = 300
+    @State private var apiBaseURLInput: String = ""
+    @State private var initialAPIBaseURL: String = ""
 
     private let refreshOptions: [(String, TimeInterval)] = [
         ("1 分钟", 60),
@@ -70,6 +72,7 @@ struct AccountSettingsView: View {
 
         sectionHeader("连接", systemImage: "link", statusColor: connectionHeaderStatusColor(account))
         sectionVStack {
+            apiBaseURLSection(account)
             apiKeySection(account)
             balanceQueryURLSection(account)
         }
@@ -252,6 +255,44 @@ struct AccountSettingsView: View {
         .sectionPanel()
     }
 
+    private func apiBaseURLSection(_ account: ProviderAccount) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("API Base URL", systemImage: "globe")
+                .font(.headline)
+
+            Text("API 服务的根域名，余额查询和模型列表都基于此地址拼接。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: Spacing.tight) {
+                TextField("https://api.deepseek.com", text: $apiBaseURLInput)
+                    .textFieldStyle(.roundedBorder)
+                    .onChange(of: apiBaseURLInput) { _ in }
+                if apiBaseURLInput.trimmingCharacters(in: .whitespacesAndNewlines) != initialAPIBaseURL {
+                    Image(systemName: "circle.dashed")
+                        .foregroundStyle(.orange)
+                        .imageScale(.small)
+                    Text("未保存")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            Button("保存") {
+                let trimmed = apiBaseURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                accountManager.updateAPIBaseURL(trimmed, for: account.id)
+                initialAPIBaseURL = trimmed
+            }
+            .disabled(apiBaseURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                      || apiBaseURLInput.trimmingCharacters(in: .whitespacesAndNewlines) == initialAPIBaseURL)
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .uniformButtonHeight()
+        }
+        .sectionPanel()
+    }
+
     private func apiKeySection(_ account: ProviderAccount) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("API Key", systemImage: "key.fill")
@@ -380,6 +421,8 @@ struct AccountSettingsView: View {
         balanceQueryURLInput = account?.balanceQueryURL ?? ""
         initialBalanceQueryURL = balanceQueryURLInput
         selectedRefreshInterval = account?.refreshInterval ?? 300
+        apiBaseURLInput = account?.apiBaseURL ?? ""
+        initialAPIBaseURL = apiBaseURLInput
     }
 
     private func tag(_ text: String, systemImage: String) -> some View {

@@ -1,93 +1,14 @@
 //
-//  FreeModelTypes.swift
+//  BalanceResponseParser.swift
 //  FreeModelMenuBar
 //
-//  Shared balance and error types.
+//  将不同服务商的余额 API JSON 响应统一解析为 BalanceInfo。
+//  支持格式：OpenRouter auth/key / OpenRouter credits / DeepSeek / OpenAI Subscription / OpenAI Credit Grants / 通用 / 简单。
+//  纯函数，无依赖，可直接用于单元测试。
 //
 
 import Foundation
 
-/// 余额信息模型
-struct BalanceInfo: Codable, Equatable {
-    let totalGranted: Double
-    let totalUsed: Double
-    let totalRemaining: Double
-    let expiresAt: Date?
-    let lastUpdated: Date
-    let currency: String?
-
-    init(
-        totalGranted: Double,
-        totalUsed: Double,
-        totalRemaining: Double,
-        expiresAt: Date?,
-        lastUpdated: Date,
-        currency: String? = nil
-    ) {
-        self.totalGranted = totalGranted
-        self.totalUsed = totalUsed
-        self.totalRemaining = totalRemaining
-        self.expiresAt = expiresAt
-        self.lastUpdated = lastUpdated
-        self.currency = currency
-    }
-
-    var currencySymbol: String {
-        (currency == "CNY" || currency == "人民币") ? "￥" : "$"
-    }
-
-    /// 统一 3 个 *Formatted 字段，避免各处重复 String(format:)
-    private func formatAmount(_ value: Double) -> String {
-        String(format: "%@%.2f", currencySymbol, value)
-    }
-
-    var remainingFormatted: String { formatAmount(totalRemaining) }
-    var usedFormatted: String { formatAmount(totalUsed) }
-    var totalFormatted: String { formatAmount(totalGranted) }
-
-    var usagePercentage: Double {
-        guard totalGranted > 0 else { return 0 }
-        return (totalUsed / totalGranted) * 100
-    }
-
-    var isLow: Bool {
-        totalRemaining < 5.0
-    }
-
-    var isExhausted: Bool {
-        totalRemaining <= 0
-    }
-}
-
-/// API 错误类型
-enum FreeModelError: LocalizedError {
-    case invalidAPIKey
-    case networkError(Error)
-    case invalidResponse
-    case serverError(Int, String)
-    case decodingError
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidAPIKey:
-            return "API Key 无效，请在设置中检查"
-        case .networkError(let error):
-            return "网络错误: \(error.localizedDescription)"
-        case .invalidResponse:
-            return "服务器返回了无效的响应"
-        case .serverError(let code, let message):
-            return "服务器错误 (\(code)): \(message)"
-        case .decodingError:
-            return "数据解析失败"
-        }
-    }
-}
-
-// MARK: - 余额响应解析器
-
-/// 将不同服务商的余额 API JSON 响应统一解析为 BalanceInfo。
-/// 支持格式：OpenRouter auth/key / OpenRouter credits / DeepSeek / OpenAI Subscription / OpenAI Credit Grants / 通用 / 简单。
-/// 纯函数，无依赖，可直接用于单元测试。
 struct BalanceResponseParser {
     private init() {}
 
@@ -230,4 +151,3 @@ struct BalanceResponseParser {
         throw FreeModelError.decodingError
     }
 }
-

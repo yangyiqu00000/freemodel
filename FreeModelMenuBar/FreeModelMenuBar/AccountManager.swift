@@ -133,6 +133,16 @@ struct ProviderSpec {
     static func preset(for id: String) -> ProviderSpec {
         all[id.lowercased()] ?? all["freemodel"]!
     }
+
+    /// 根据 URL 自动检测 provider ID；无法识别时返回 nil
+    static func detectProvider(from url: String) -> String? {
+        let lower = url.lowercased()
+        if lower.contains("deepseek") { return "deepseek" }
+        if lower.contains("openrouter") { return "openrouter" }
+        if lower.contains("modelscope") { return "modelscope" }
+        if lower.contains("freemodel") { return "freemodel" }
+        return nil
+    }
 }
 
 
@@ -246,6 +256,7 @@ struct ProviderAccount: Codable, Equatable, Identifiable {
     }
 
     var displayProviderName: String {
+        if providerID == "custom" { return "自定义" }
         return ProviderSpec.preset(for: providerID).displayNamePrefix
     }
 }
@@ -360,13 +371,13 @@ final class AccountManager: ObservableObject {
     }
 
     @discardableResult
-    func createAccount(displayName: String? = nil, providerID: String = "freemodel") -> ProviderAccount {
+    func createAccount(displayName: String? = nil, providerID: String = "custom", apiBaseURL: String = "https://freemodel.ai") -> ProviderAccount {
         let preset = ProviderSpec.preset(for: providerID)
 
         let account = ProviderAccount(
             providerID: providerID,
             displayName: displayName ?? nextDefaultAccountName(providerID: providerID),
-            apiBaseURL: preset.apiBaseURL,
+            apiBaseURL: apiBaseURL,
             dashboardURL: preset.dashboardURL
         )
         accounts.append(account)
@@ -413,8 +424,9 @@ final class AccountManager: ObservableObject {
     func deleteAccount(id: UUID) -> ProviderAccount? {
         guard let index = accounts.firstIndex(where: { $0.id == id }) else { return nil }
         let removed = accounts.remove(at: index)
-        // 同时清理 Keychain 中的 API Key
+        // 同时清理 Keychain 中的 API Key 及内存缓存
         try? Self.appKeychainStore.delete(account: removed.apiKeyKeychainID)
+        Self._apiKeyCache.removeValue(for: removed.apiKeyKeychainID)
         if activeAccountID == id {
             activeAccountID = accounts.first?.id
         }
@@ -448,10 +460,8 @@ final class AccountManager: ObservableObject {
             let cleanedDashboardURL = dashboardURL.trimmingCharacters(in: .whitespacesAndNewlines)
             account.apiBaseURL = cleanedAPIURL
             account.dashboardURL = cleanedDashboardURL
-            if cleanedAPIURL.lowercased().contains("deepseek") {
-                account.providerID = "deepseek"
-            } else if cleanedAPIURL.lowercased().contains("freemodel") {
-                account.providerID = "freemodel"
+            if let detected = ProviderSpec.detectProvider(from: cleanedAPIURL) {
+                account.providerID = detected
             }
         }
     }
@@ -460,6 +470,12 @@ final class AccountManager: ObservableObject {
         updateAccount(id: id) { account in
             let trimmed = url?.trimmingCharacters(in: .whitespacesAndNewlines)
             account.balanceQueryURL = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        }
+    }
+
+    func updateAPIBaseURL(_ url: String, for id: UUID) {
+        updateAccount(id: id) { account in
+            account.apiBaseURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 
@@ -476,11 +492,15 @@ final class AccountManager: ObservableObject {
         if trimmed?.isEmpty ?? true {
             // 清除 Keychain 中的 API Key
             try? Self.appKeychainStore.delete(account: keychainID)
+            // 清除内存缓存，防止路由代理仍使用旧 key
+            Self._apiKeyCache.removeValue(for: keychainID)
             setAPIKeyConfigured(false, for: id)
         } else {
             // 写入 Keychain
             do {
                 try Self.appKeychainStore.save(apiKey: trimmed!, account: keychainID)
+                // 清除内存缓存，使下次 resolveAPIKey 重新从 Keychain 读取新值
+                Self._apiKeyCache.removeValue(for: keychainID)
                 setAPIKeyConfigured(true, for: id)
             } catch {
                 print("Keychain save failed: \(error)")
@@ -495,7 +515,7 @@ final class AccountManager: ObservableObject {
     ///   - 懒迁移确保旧版 UserDefaults 数据也被迁移
     ///   - 非 isolated，允许 RouterManager（非 MainActor）直接调用
     nonisolated func resolveAPIKey(for id: UUID) -> String? {
-        let keychainID = "freemodel_api_key_\(id.uuidString)"
+        let keychainID = "freemodel_api_key_\(id.uuidString)"  // 与 account.apiKeyKeychainID 默认值一致
 
         // 1. 查缓存
         if let cached = Self._apiKeyCache.value(for: keychainID) {
@@ -555,6 +575,14 @@ final class AccountManager: ObservableObject {
             guard (try? store.load(account: keychainID)) == nil else { continue }
             try? store.save(apiKey: key, account: keychainID)
         }
+
+        // 明文 Key 已写入 Keychain：用不含 apiKey 字段的新结构覆写 UserDefaults，
+        // 避免明文 API Key 永久残留在偏好设置 plist 中。
+        if let newState = try? JSONDecoder().decode(AccountState.self, from: data) {
+            if let cleanData = try? JSONEncoder().encode(newState) {
+                defaults.set(cleanData, forKey: "freemodel.accounts.state.v1")
+            }
+        }
     }
 
     func updateRouterSettings(_ settings: RouterSettings, for id: UUID) {
@@ -574,8 +602,13 @@ final class AccountManager: ObservableObject {
         persist()
     }
 
-    private func nextDefaultAccountName(providerID: String = "freemodel") -> String {
-        let prefix = ProviderSpec.preset(for: providerID).displayNamePrefix
+    private func nextDefaultAccountName(providerID: String = "custom") -> String {
+        let prefix: String
+        if providerID == "custom" {
+            prefix = "API"
+        } else {
+            prefix = ProviderSpec.preset(for: providerID).displayNamePrefix
+        }
         let existingCount = accounts.filter { $0.providerID == providerID }.count
         return "\(prefix) \(existingCount + 1)"
     }

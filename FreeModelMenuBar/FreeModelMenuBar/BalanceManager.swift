@@ -73,6 +73,11 @@ class BalanceManager: ObservableObject {
     // MARK: - 定时刷新
 
     func startAutoRefresh() {
+        // 仅当已配置 API Key 且账号拥有余额查询端点时才定时刷新，避免无意义的空转。
+        guard isConfigured, hasBalanceQuery else {
+            stopAutoRefresh()
+            return
+        }
         stopAutoRefresh()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: refreshInterval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in

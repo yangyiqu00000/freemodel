@@ -1,9 +1,8 @@
 //
-//  ViewExtensions.swift
+//  ViewModifiers.swift
 //  FreeModelMenuBar
 //
 //  跨文件 View extension（internal 级别，SettingsView 和 MenuContent 都能复用）
-//  P2-16b 抽出：sectionDivider（详情区/菜单栏 6 处共用）
 //
 
 import SwiftUI
@@ -131,83 +130,20 @@ extension View {
         self.background(OverlayScrollerModifier())
     }
 }
-//
-//  AppTypography.swift
-//  FreeModelMenuBar
-//
-//  跨文件字号尺度（与 SemanticColors.swift 同级）。
-//  6 档 enum 替代散落在 3 个文件里的 14 处 .font(.system(size: ...))
-//  写死值，让"字号协调"有一个明确的参照系。
-//
-//  调 appFontScale 可一次性缩放所有 AppFont（仅影响 Font.appXxx 调用点，
-//  不影响 .headline / .caption / 等 SwiftUI 语义字体）
-//
 
+// MARK: - Toast 自动消失任务（3 处 view 共用：SettingsView / LogsConsoleView / SettingsSidebarView）
 
-/// 全局字号缩放系数。默认 1.0；要"全局 +20%" 改 1.2 即可。
-let appFontScale: CGFloat = 1.0
-/// 全局 spacing 尺度（5 档语义 token）
-/// - tight (4): 紧凑排版（如 HStack 内 icon + text 紧贴）
-/// - standard (8): 标准间距（最常用，VStack/HStack 段内）
-/// - relaxed (12): 段间呼吸（详情区子段）
-/// - loose (16): 大段间隔（详情区 section 之间）
-/// - section (24): 详情区外圈 padding
-/// 其余 2/6/10/14/18/20 为单点特殊用途，保留原值
-enum Spacing {
-    static let tight: CGFloat = 4
-    static let standard: CGFloat = 8
-    static let relaxed: CGFloat = 12
-    static let loose: CGFloat = 16
-    static let section: CGFloat = 24
-}
+/// Toast 状态管理器：封装 toastTask + showToast，消除 3 处 View 中的重复逻辑。
+@MainActor
+final class ToastState: ObservableObject {
+    private var toastTask: Task<Void, Never>?
 
-
-/// 应用字号档位（6 档：4 类小字号 + 1 档大数字）
-enum AppFont {
-    /// 9pt bold 徽章（菜单栏顶栏小标签）
-    case microLabel
-    /// 9-10pt 小说明文字（含 monospaced 变体）
-    case microTag
-    /// 12pt monospaced 编辑器正文
-    case editorBody
-    /// 11pt monospaced 控制台日志行（匹配 .system(.caption, design: .monospaced) macOS 原生大小）
-    case monoCaption
-    /// 10pt monospaced 日志行
-    case logMono
-    /// 14pt 侧栏小图标
-    case sidebarIcon
-    /// 32pt bold rounded 大数字展示
-    case displayNumber
-}
-
-extension Font {
-    /// 按 appFontScale 渲染的 AppFont
-    static func app(_ kind: AppFont) -> Font {
-        let base: Font
-        switch kind {
-        case .microLabel:
-            base = .system(size: 9 * appFontScale, weight: .bold, design: .default)
-        case .microTag:
-            base = .system(size: 10 * appFontScale, weight: .regular, design: .default)
-        case .editorBody:
-            base = .system(size: 12 * appFontScale, weight: .regular, design: .monospaced)
-        case .monoCaption:
-            base = .system(size: 11 * appFontScale, weight: .regular, design: .monospaced)
-        case .logMono:
-            base = .system(size: 10 * appFontScale, weight: .regular, design: .monospaced)
-        case .sidebarIcon:
-            base = .system(size: 14 * appFontScale, weight: .regular, design: .default)
-        case .displayNumber:
-            base = .system(size: 32 * appFontScale, weight: .bold, design: .rounded)
-        }
-        return base
+    func showToast<T: Equatable>(_ value: T?, at binding: Binding<T?>, seconds: Double = 3.0) {
+        toastTask?.cancel()
+        toastTask = scheduleToastDismiss(value: value, binding: binding, seconds: seconds)
     }
 }
 
-// MARK: - Toast 自动消失任务（3 处 view 共用：SettingsView / LogsConsoleView / SettingsSidebarView）
-//
-// 旧 toast 会被新 toast 取消（防过期复活），value=nil 不会启动计时器。
-// 接受 Binding<T?> 写入值；用 @MainActor 隔离避免跨线程更新 binding。
 @discardableResult
 func scheduleToastDismiss<T: Equatable>(
     value: T?,
@@ -223,17 +159,6 @@ func scheduleToastDismiss<T: Equatable>(
     }
 }
 
-/// Toast 状态管理器：封装 toastTask + showToast，消除 3 处 View 中的重复逻辑。
-@MainActor
-final class ToastState: ObservableObject {
-    private var toastTask: Task<Void, Never>?
-
-    func showToast<T: Equatable>(_ value: T?, at binding: Binding<T?>, seconds: Double = 3.0) {
-        toastTask?.cancel()
-        toastTask = scheduleToastDismiss(value: value, binding: binding, seconds: seconds)
-    }
-}
-
 // MARK: - 时间格式化（全局共用：SettingsSidebarView / AppLayer）
 
 private let shortNowFormatter: DateFormatter = {
@@ -245,7 +170,6 @@ private let shortNowFormatter: DateFormatter = {
 func shortNow() -> String {
     shortNowFormatter.string(from: Date())
 }
-
 
 extension View {
     /// 菜单栏图标加载脉冲动画（macOS 14+ 使用 symbolEffect，旧版本降级无动画）
