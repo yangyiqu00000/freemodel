@@ -543,7 +543,7 @@ final class RouterManager: ObservableObject {
         if Thread.isMainThread {
             write()
         } else {
-            DispatchQueue.main.async(execute: write)
+            DispatchQueue.main.async { write() }
         }
     }
 

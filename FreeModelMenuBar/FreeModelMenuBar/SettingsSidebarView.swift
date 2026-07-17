@@ -394,13 +394,16 @@ private struct AccountReorderDropDelegate: DropDelegate {
         provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let raw = object as? NSString,
                   let uuid = UUID(uuidString: raw as String),
-                  uuid != targetID,
-                  let from = accountManager.accounts.firstIndex(where: { $0.id == uuid }),
-                  let to = accountManager.accounts.firstIndex(where: { $0.id == targetID })
+                  uuid != targetID
             else { return }
-            if from == to { return }
-            DispatchQueue.main.async {
-                accountManager.moveAccount(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+            let rawTargetID = targetID
+            DispatchQueue.main.async { [weak accountManager] in
+                guard let am = accountManager else { return }
+                guard let from = am.accounts.firstIndex(where: { $0.id == uuid }),
+                      let to = am.accounts.firstIndex(where: { $0.id == rawTargetID })
+                else { return }
+                if from == to { return }
+                am.moveAccount(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
             }
         }
     }
@@ -417,13 +420,15 @@ private struct CodexConfigReorderDropDelegate: DropDelegate {
         provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let raw = object as? NSString else { return }
             let draggedID = raw as String
-            guard draggedID != targetID,
-                  let from = codexInjectionLayer.injectionConfigurations.firstIndex(where: { $0.id == draggedID }),
-                  let to = codexInjectionLayer.injectionConfigurations.firstIndex(where: { $0.id == targetID })
-            else { return }
-            if from == to { return }
-            DispatchQueue.main.async {
-                codexInjectionLayer.moveConfiguration(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+            guard draggedID != targetID else { return }
+            let rawTargetID = targetID
+            DispatchQueue.main.async { [weak codexInjectionLayer] in
+                guard let layer = codexInjectionLayer else { return }
+                guard let from = layer.injectionConfigurations.firstIndex(where: { $0.id == draggedID }),
+                      let to = layer.injectionConfigurations.firstIndex(where: { $0.id == rawTargetID })
+                else { return }
+                if from == to { return }
+                layer.moveConfiguration(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
             }
         }
     }

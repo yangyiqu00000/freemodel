@@ -536,8 +536,8 @@ final class AccountManager: ObservableObject {
     }
 
     // MARK: - API Key 内存缓存
-    private nonisolated(unsafe) static let _apiKeyCache: _APICache = _APICache()
-    private nonisolated(unsafe) static let _lazyMigrated: AtomicBool = AtomicBool()
+    private nonisolated static let _apiKeyCache: _APICache = _APICache()
+    private nonisolated static let _lazyMigrated: AtomicBool = AtomicBool()
 
     /// 懒迁移触发器：仅在首次调用 resolveAPIKey 时执行一次。
     /// 通过 dispatch_once 语义 + MainActor 异步执行，避免 init 时触 Keychain 弹窗。
