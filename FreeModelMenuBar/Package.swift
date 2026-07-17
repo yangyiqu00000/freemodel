@@ -8,13 +8,13 @@ let package = Package(
     ],
     products: [
         .executable(
-            name: "FreeModelMenuBar",
-            targets: ["FreeModelMenuBar"]
+            name: "FreeModel",
+            targets: ["FreeModel"]
         )
     ],
     targets: [
         .executableTarget(
-            name: "FreeModelMenuBar",
+            name: "FreeModel",
             path: "FreeModelMenuBar",
             exclude: [
                 "router_sidecar.js",
@@ -24,7 +24,7 @@ let package = Package(
         ),
         .testTarget(
             name: "FreeModelMenuBarTests",
-            dependencies: ["FreeModelMenuBar"],
+            dependencies: ["FreeModel"],
             path: "FreeModelMenuBarTests"
         )
     ]
