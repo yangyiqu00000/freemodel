@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// End-to-end test: Responses-to-Responses passthrough.
-// 模拟一个原生支持 /v1/responses 协议的上游服务器，
-// 验证 router_sidecar 将请求原样透传（仅替换 model），并把上游 SSE 流直通给客户端。
+// End-to-end test: Responses-to-Responses translation adapter.
+// 模拟一个原生支持 /responses 协议的上游服务器（DeepSeek 风格：平铺 function 结构），
+// 验证 router_sidecar 把 Codex 的嵌套 function 结构翻译成上游期望的平铺结构，
+// 并把上游 SSE 流直通给客户端。
 const http = require('http');
 const { spawn } = require('child_process');
 const path = require('path');
@@ -36,10 +37,11 @@ function requestStream(options, body) {
   let receivedCustomField = null;
   let receivedInstructions = null;
   let receivedTools = null;
+  let receivedToolChoice = null;
 
-  // ── 原生 Responses 上游 ──
+  // ── 原生 Responses 上游（DeepSeek 风格，URL 无 /v1）──
   const upstream = http.createServer((req, res) => {
-    if (req.method !== 'POST' || req.url !== '/v1/responses') {
+    if (req.method !== 'POST' || req.url !== '/responses') {
       res.writeHead(404);
       res.end('not found');
       return;
@@ -53,9 +55,15 @@ function requestStream(options, body) {
       receivedCustomField = payload.x_custom_field;
       receivedInstructions = payload.instructions;
       receivedTools = payload.tools;
+      receivedToolChoice = payload.tool_choice;
+
+      // 校验上游收到的是平铺 function 结构（DeepSeek 期望）
+      const t0 = payload.tools && payload.tools[0];
+      if (t0 && t0.type === 'function' && (!t0.name || t0.function)) {
+        fail(`upstream received nested function tool, expected flat: ${JSON.stringify(t0)}`);
+      }
 
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-      // 模拟原生 Responses SSE 事件流
       res.write(`event: response.created\ndata: ${JSON.stringify({ type: 'response.created', sequence_number: 0, response: { object: 'response', status: 'in_progress' } })}\n\n`);
       res.write(`event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', sequence_number: 1, delta: 'hello' })}\n\n`);
       res.write(`event: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', sequence_number: 2, response: { object: 'response', status: 'completed', output_text: 'hello', usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } })}\n\n`);
@@ -73,7 +81,8 @@ function requestStream(options, body) {
     env: {
       ...process.env,
       PORT: String(proxyPort),
-      UPSTREAM_BASE_URL: `http://127.0.0.1:${upstreamPort}/v1/responses`,
+      // 无 /v1 前缀，验证 detectProtocol 识别 /responses
+      UPSTREAM_BASE_URL: `http://127.0.0.1:${upstreamPort}/responses`,
       UPSTREAM_API_KEY: 'test-key',
       UPSTREAM_MODEL: 'real-responses-model',
       ROUTE_MODEL: 'codex-mini'
@@ -107,7 +116,14 @@ function requestStream(options, body) {
       stream: true,
       instructions: 'be brief',
       x_custom_field: 'kept-as-is',
-      tools: [{ type: 'function', name: 'f', function: { name: 'f' } }]
+      // Codex 风格：嵌套 function 结构 + custom apply_patch + web_search_preview
+      tools: [
+        { type: 'function', function: { name: 'f1', description: 'd1', parameters: { type: 'object' } } },
+        { type: 'custom', name: 'apply_patch', description: 'patch', input_schema: { type: 'object' } },
+        { type: 'custom', name: 'shell', description: 'shell tool', input_schema: { type: 'object' } },
+        { type: 'web_search_preview' }
+      ],
+      tool_choice: { type: 'function', function: { name: 'f1' } }
     }));
 
     if (response.statusCode !== 200) {
@@ -120,7 +136,7 @@ function requestStream(options, body) {
       fail(`expected one upstream hit, got ${upstreamHits}`);
     }
 
-    // ── 透传断言：model 替换为上游模型名，其余字段原样保留 ──
+    // ── 翻译断言 ──
     if (receivedModel !== 'real-responses-model') {
       fail(`model should be replaced with upstream model, got ${receivedModel}`);
     }
@@ -130,18 +146,37 @@ function requestStream(options, body) {
     if (receivedInstructions !== 'be brief') {
       fail(`instructions should pass through untouched, got ${receivedInstructions}`);
     }
-    if (!Array.isArray(receivedTools) || receivedTools.length !== 1) {
-      fail(`tools should pass through untouched, got ${JSON.stringify(receivedTools)}`);
+
+    // tools: 嵌套 function → 平铺
+    const flatFn = (receivedTools || []).find(t => t.type === 'function' && t.name === 'f1');
+    if (!flatFn || flatFn.function) {
+      fail(`nested function tool should be flattened, got ${JSON.stringify(receivedTools)}`);
+    }
+    // apply_patch 保留为 custom
+    const ap = (receivedTools || []).find(t => t.type === 'custom' && t.name === 'apply_patch');
+    if (!ap) {
+      fail(`apply_patch custom tool should be preserved, got ${JSON.stringify(receivedTools)}`);
+    }
+    // 非 apply_patch 的 custom (shell) → 转成 function
+    const shellAsFn = (receivedTools || []).find(t => t.name === 'shell');
+    if (!shellAsFn || shellAsFn.type !== 'function') {
+      fail(`non-apply_patch custom tool should become function, got ${JSON.stringify(receivedTools)}`);
+    }
+    // web_search_preview → web_search
+    const ws = (receivedTools || []).find(t => t.type === 'web_search');
+    if (!ws) {
+      fail(`web_search_preview should be normalized to web_search, got ${JSON.stringify(receivedTools)}`);
+    }
+    // tool_choice: 嵌套 → 降级 auto（DeepSeek thinking mode 限制）
+    if (receivedToolChoice !== 'auto') {
+      fail(`nested tool_choice should downgrade to auto, got ${JSON.stringify(receivedToolChoice)}`);
     }
 
     // ── 直通断言：客户端应收到与原样上游一致的事件流 ──
     if (!response.body.includes('response.created') ||
         !response.body.includes('response.output_text.delta') ||
         !response.body.includes('response.completed')) {
-      fail(`SSE stream should be passed through verbatim, got: ${response.body}`);
-    }
-    if (response.body.includes('codex-mini')) {
-      fail('passthrough stream should be verbatim, but contains route model codex-mini');
+      fail(`SSE stream should be passed through, got: ${response.body}`);
     }
 
     console.log('router-responses-passthrough-check-pass');

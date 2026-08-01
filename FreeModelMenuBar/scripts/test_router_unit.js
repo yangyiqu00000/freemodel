@@ -4,6 +4,13 @@ const path = require('path');
 
 const {
     detectProtocol,
+    translateDeepSeekTool,
+    translateDeepSeekToolChoice,
+    translateResponsesRequestBody,
+    injectMissingDeepSeekReasoning,
+    rememberDeepSeekReasoningFromOutput,
+    rememberDeepSeekReasoningFromSSE,
+    deepseekReasoningByCallId,
     buildAnthropicPayload,
     convertAnthropicToResponses,
     normalizeUsage,
@@ -49,6 +56,14 @@ test('detectProtocol: returns responses for /v1/responses URL', () => {
     assert.strictEqual(detectProtocol('http://127.0.0.1:7842/v1/responses'), 'responses');
 });
 
+test('detectProtocol: returns responses for bare /responses URL (DeepSeek)', () => {
+    assert.strictEqual(detectProtocol('https://api.deepseek.com/responses'), 'responses');
+});
+
+test('detectProtocol: trailing slash on responses URL defaults to chat (consistent with anthropic)', () => {
+    assert.strictEqual(detectProtocol('https://api.deepseek.com/v1/responses/'), 'chat');
+});
+
 test('detectProtocol: bare /v1 defaults to chat', () => {
     assert.strictEqual(detectProtocol('https://api.deepseek.com/v1'), 'chat');
 });
@@ -59,6 +74,158 @@ test('detectProtocol: case insensitive', () => {
 
 test('detectProtocol: handles trailing slash', () => {
     assert.strictEqual(detectProtocol('https://api.anthropic.com/v1/messages/'), 'chat');
+});
+
+// ── Responses-to-Responses translation ──
+
+test('translateDeepSeekTool: flattens nested function tool', () => {
+    const r = translateDeepSeekTool({ type: 'function', function: { name: 'f1', description: 'd1', parameters: { type: 'object' } } });
+    assert.strictEqual(r.type, 'function');
+    assert.strictEqual(r.name, 'f1');
+    assert.strictEqual(r.description, 'd1');
+    assert.strictEqual(r.function, undefined);
+    assert.deepStrictEqual(r.parameters, { type: 'object' });
+});
+
+test('translateDeepSeekTool: preserves apply_patch custom tool', () => {
+    const r = translateDeepSeekTool({ type: 'custom', name: 'apply_patch', description: 'patch', input_schema: { type: 'object' } });
+    assert.strictEqual(r.type, 'custom');
+    assert.strictEqual(r.name, 'apply_patch');
+    assert.deepStrictEqual(r.input_schema, { type: 'object' });
+});
+
+test('translateDeepSeekTool: converts non-apply_patch custom to function', () => {
+    const r = translateDeepSeekTool({ type: 'custom', name: 'shell', description: 'shell tool', input_schema: { type: 'object' } });
+    assert.strictEqual(r.type, 'function');
+    assert.strictEqual(r.name, 'shell');
+    assert.deepStrictEqual(r.parameters, { type: 'object' });
+});
+
+test('translateDeepSeekTool: normalizes web_search_preview to web_search', () => {
+    const r = translateDeepSeekTool({ type: 'web_search_preview' });
+    assert.deepStrictEqual(r, { type: 'web_search' });
+});
+
+test('translateDeepSeekTool: drops unsupported types (local_shell)', () => {
+    assert.strictEqual(translateDeepSeekTool({ type: 'local_shell' }), null);
+});
+
+test('translateDeepSeekToolChoice: downgrades nested function choice to auto', () => {
+    assert.strictEqual(translateDeepSeekToolChoice({ type: 'function', function: { name: 'f1' } }), 'auto');
+});
+
+test('translateDeepSeekToolChoice: preserves auto/none', () => {
+    assert.strictEqual(translateDeepSeekToolChoice('auto'), 'auto');
+    assert.strictEqual(translateDeepSeekToolChoice('none'), 'none');
+});
+
+test('translateDeepSeekToolChoice: downgrades required to auto (thinking mode)', () => {
+    assert.strictEqual(translateDeepSeekToolChoice('required'), 'auto');
+});
+
+test('translateResponsesRequestBody: rewrites model and flattens tools', () => {
+    const r = translateResponsesRequestBody({
+        model: 'gpt-5.5',
+        input: 'hi',
+        tools: [{ type: 'function', function: { name: 'f1', parameters: { type: 'object' } } }],
+        tool_choice: { type: 'function', function: { name: 'f1' } }
+    }, 'deepseek-v4-flash');
+    assert.strictEqual(r.model, 'deepseek-v4-flash');
+    assert.strictEqual(r.input, 'hi');
+    assert.strictEqual(r.tools[0].name, 'f1');
+    assert.strictEqual(r.tools[0].function, undefined);
+    assert.strictEqual(r.tool_choice, 'auto');
+});
+
+test('translateResponsesRequestBody: preserves unsupported-but-tolerated fields', () => {
+    const r = translateResponsesRequestBody({
+        model: 'gpt-5.5',
+        input: 'hi',
+        store: true,
+        metadata: { k: 'v' },
+        instructions: 'be brief'
+    }, 'deepseek-v4-flash');
+    assert.strictEqual(r.store, true);
+    assert.deepStrictEqual(r.metadata, { k: 'v' });
+    assert.strictEqual(r.instructions, 'be brief');
+});
+
+test('translateResponsesRequestBody: drops tools when all unsupported', () => {
+    const r = translateResponsesRequestBody({
+        model: 'gpt-5.5',
+        input: 'hi',
+        tools: [{ type: 'local_shell' }, { type: 'file_search' }]
+    }, 'deepseek-v4-flash');
+    assert.strictEqual(r.tools, undefined);
+});
+
+// ── DeepSeek reasoning 回传注入 ──
+
+test('rememberDeepSeekReasoningFromOutput: associates reasoning with next function_call', () => {
+    deepseekReasoningByCallId.clear();
+    const reasoning = { type: 'reasoning', id: 'r1', content: [{ type: 'reasoning_text', text: 'think' }], summary: [] };
+    const fc = { type: 'function_call', call_id: 'call_1', name: 'shell', arguments: '{}' };
+    rememberDeepSeekReasoningFromOutput([reasoning, fc]);
+    assert.strictEqual(deepseekReasoningByCallId.get('call_1'), reasoning);
+});
+
+test('rememberDeepSeekReasoningFromOutput: ignores reasoning without following function_call', () => {
+    deepseekReasoningByCallId.clear();
+    const reasoning = { type: 'reasoning', id: 'r2', content: [{ type: 'reasoning_text', text: 'think' }] };
+    const msg = { type: 'message', content: [{ type: 'output_text', text: 'hi' }] };
+    rememberDeepSeekReasoningFromOutput([reasoning, msg]);
+    assert.strictEqual(deepseekReasoningByCallId.size, 0);
+});
+
+test('injectMissingDeepSeekReasoning: injects cached reasoning before function_call', () => {
+    deepseekReasoningByCallId.clear();
+    const reasoning = { type: 'reasoning', id: 'r3', content: [{ type: 'reasoning_text', text: 'think' }], summary: [] };
+    deepseekReasoningByCallId.set('call_9', reasoning);
+    const input = [
+        { type: 'function_call', call_id: 'call_9', name: 'shell', arguments: '{}' },
+        { type: 'function_call_output', call_id: 'call_9', output: 'ok' }
+    ];
+    const out = injectMissingDeepSeekReasoning(input);
+    assert.strictEqual(out[0], reasoning);
+    assert.strictEqual(out[1].type, 'function_call');
+    assert.strictEqual(out[2].type, 'function_call_output');
+});
+
+test('injectMissingDeepSeekReasoning: does not duplicate already-present reasoning', () => {
+    deepseekReasoningByCallId.clear();
+    const reasoning = { type: 'reasoning', id: 'r4', content: [{ type: 'reasoning_text', text: 'think' }], summary: [] };
+    deepseekReasoningByCallId.set('call_4', reasoning);
+    const input = [
+        reasoning,
+        { type: 'function_call', call_id: 'call_4', name: 'shell', arguments: '{}' }
+    ];
+    const out = injectMissingDeepSeekReasoning(input);
+    const reasoningCount = out.filter(i => i && i.type === 'reasoning').length;
+    assert.strictEqual(reasoningCount, 1);
+});
+
+test('rememberDeepSeekReasoningFromSSE: parses output_item.done events', () => {
+    deepseekReasoningByCallId.clear();
+    const sse = [
+        'event: response.output_item.done\ndata: ' + JSON.stringify({ type: 'response.output_item.done', item: { type: 'reasoning', id: 'r5', content: [{ type: 'reasoning_text', text: 't' }], summary: [] } }) + '\n\n',
+        'event: response.output_item.done\ndata: ' + JSON.stringify({ type: 'response.output_item.done', item: { type: 'function_call', call_id: 'call_5', name: 'shell', arguments: '{}' } }) + '\n\n'
+    ].join('');
+    rememberDeepSeekReasoningFromSSE(sse);
+    assert.strictEqual(deepseekReasoningByCallId.get('call_5').id, 'r5');
+});
+
+test('translateResponsesRequestBody: injects reasoning into input for multi-turn', () => {
+    deepseekReasoningByCallId.clear();
+    const reasoning = { type: 'reasoning', id: 'r6', content: [{ type: 'reasoning_text', text: 'think' }], summary: [] };
+    deepseekReasoningByCallId.set('call_6', reasoning);
+    const r = translateResponsesRequestBody({
+        model: 'gpt-5.5',
+        input: [
+            { type: 'function_call', call_id: 'call_6', name: 'shell', arguments: '{}' },
+            { type: 'function_call_output', call_id: 'call_6', output: 'ok' }
+        ]
+    }, 'deepseek-v4-flash');
+    assert.strictEqual(r.input[0], reasoning);
 });
 
 // ── buildAnthropicPayload ──

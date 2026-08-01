@@ -30,6 +30,7 @@ function requestJSON(options, body) {
   let upstreamHits = 0;
   let receivedModel = null;
   let receivedInstructions = null;
+  let receivedTools = null;
 
   const upstream = http.createServer((req, res) => {
     if (req.method !== 'POST' || req.url !== '/v1/responses') {
@@ -44,6 +45,7 @@ function requestJSON(options, body) {
       const payload = JSON.parse(body);
       receivedModel = payload.model;
       receivedInstructions = payload.instructions;
+      receivedTools = payload.tools;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         id: 'resp_upstream_1',
@@ -91,7 +93,12 @@ function requestJSON(options, body) {
     const response = await requestJSON({
       hostname: '127.0.0.1', port: proxyPort, path: '/v1/responses', method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ model: 'codex-mini', input: 'hi', instructions: 'be brief' }));
+    }, JSON.stringify({
+      model: 'codex-mini',
+      input: 'hi',
+      instructions: 'be brief',
+      tools: [{ type: 'function', function: { name: 'f1', description: 'd1', parameters: { type: 'object' } } }]
+    }));
 
     if (response.statusCode !== 200) {
       fail(`expected 200, got ${response.statusCode}: ${response.body}`);
@@ -99,6 +106,10 @@ function requestJSON(options, body) {
     if (upstreamHits !== 1) fail(`expected one upstream hit, got ${upstreamHits}`);
     if (receivedModel !== 'real-responses-model') fail(`model should be replaced, got ${receivedModel}`);
     if (receivedInstructions !== 'be brief') fail(`instructions should pass through, got ${receivedInstructions}`);
+    const flat = receivedTools && receivedTools[0];
+    if (!flat || flat.type !== 'function' || flat.name !== 'f1' || flat.function) {
+      fail(`nested function tool should be flattened in non-stream too, got ${JSON.stringify(receivedTools)}`);
+    }
 
     const json = JSON.parse(response.body);
     if (json.id !== 'resp_upstream_1' || json.status !== 'completed' || json.output_text !== 'hello json') {

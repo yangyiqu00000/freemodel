@@ -114,6 +114,10 @@ function registerProtocol(name, adapter) {
 
 const reasoningContentByCallId = new Map();
 const toolResultByCallId = new Map();
+// DeepSeek 原生 Responses 多轮工具调用要求回传 reasoning_text。
+// 记录 "function_call.call_id → 完整 reasoning item"，当 Codex 回传 function_call
+// 但未附带 reasoning 时，自动注入。避免 400 "reasoning_text must be passed back"。
+const deepseekReasoningByCallId = new Map();
 
 const queue = [];
 let activeCount = 0;
@@ -582,7 +586,9 @@ function isDeepseekOrReasoningModel(modelName, url) {
 function detectProtocol(url) {
     const u = url.toLowerCase();
     if (u.endsWith('/v1/messages')) return 'anthropic-messages';
-    if (u.endsWith('/v1/responses')) return 'responses';
+    // DeepSeek 官方 endpoints: https://api.deepseek.com/responses (无 /v1)
+    // 兼容 /v1/responses 与 /responses 两种后缀
+    if (u.endsWith('/v1/responses') || u.endsWith('/responses')) return 'responses';
     return 'chat';
 }
 
@@ -1282,21 +1288,188 @@ registerProtocol('anthropic-messages', {
     }
 });
 
+// ── Responses-to-Responses translation adapter ──
+// Codex (OpenAI Responses client) 与 DeepSeek 原生 Responses 的格式差异翻译。
+//
+// 关键差异（2026-08 对 api.deepseek.com/responses 实测确认）：
+//   1. tools[] 的 function 工具：Codex 发嵌套 {"type":"function","function":{...}}，
+//      DeepSeek 只接受平铺 {"type":"function","name",...,"description",...,"parameters"}
+//      → 否则 400 "missing field `name`"
+//   2. tool_choice：同样嵌套→平铺；且 DeepSeek thinking mode 下仅支持 auto/none，
+//      required 或指定 function 会 400 "Thinking mode does not support this tool_choice"
+//   3. custom 工具：DeepSeek 仅支持 apply_patch，其他 (shell 等) 400 "Unsupported custom tool"
+//      → 非 apply_patch 的 custom 转成 function 保留语义
+//   4. web_search_preview 等 OpenAI 类型：DeepSeek 接受 web_search/web_search_2025_08_26，
+//      其他静默忽略 → 归一为 web_search
+//   5. 未支持参数 (store/metadata/include/truncation/...)：官方保证静默忽略，透传即可
+function translateDeepSeekTool(tool) {
+    if (!tool || typeof tool !== 'object') return null;
+
+    if (tool.type === 'custom') {
+        if (tool.name === 'apply_patch') {
+            return {
+                type: 'custom',
+                name: 'apply_patch',
+                ...(tool.input_schema ? { input_schema: tool.input_schema } : {}),
+                ...(tool.description ? { description: tool.description } : {})
+            };
+        }
+        // 其他 custom 工具 DeepSeek 不支持 → 转成 function 保留语义，避免 400
+        return {
+            type: 'function',
+            name: tool.name,
+            description: tool.description || '',
+            parameters: tool.input_schema || { type: 'object', properties: {} }
+        };
+    }
+
+    if (tool.type === 'function') {
+        const fn = tool.function || tool;
+        return {
+            type: 'function',
+            name: fn.name || tool.name || '',
+            description: fn.description || tool.description || '',
+            parameters: fn.parameters || tool.parameters || { type: 'object', properties: {} }
+        };
+    }
+
+    if (tool.type === 'web_search' || tool.type === 'web_search_2025_08_26' || tool.type === 'web_search_preview') {
+        return { type: 'web_search' };
+    }
+
+    // local_shell 等 DeepSeek 不支持的类型：静默忽略
+    return null;
+}
+
+function translateDeepSeekToolChoice(toolChoice) {
+    // DeepSeek thinking mode 仅支持 auto/none；required 与指定工具都会 400
+    if (toolChoice === 'auto' || toolChoice === 'none') return toolChoice;
+    if (toolChoice === 'required' || !toolChoice) return 'auto';
+    if (typeof toolChoice !== 'object') return 'auto';
+    return 'auto';
+}
+
+function injectMissingDeepSeekReasoning(inputItems) {
+    // DeepSeek 要求多轮工具调用时把上一轮响应的 reasoning_text 回传。
+    // Codex 只回传 function_call + function_call_output，缺 reasoning →
+    // 从 deepseekReasoningByCallId 按 call_id 补齐，注入到对应 function_call 之前。
+    if (!Array.isArray(inputItems)) return inputItems;
+    const result = [];
+    for (const item of inputItems) {
+        if (item && item.type === 'function_call' && item.call_id) {
+            const cached = deepseekReasoningByCallId.get(item.call_id);
+            // 仅当该 reasoning 尚未出现在前面的 input 中时注入（避免重复）
+            const alreadyInjected = result.some(r => r && r.type === 'reasoning' && r.id === cached?.id);
+            if (cached && !alreadyInjected) {
+                result.push(cached);
+            }
+        }
+        result.push(item);
+    }
+    return result;
+}
+
+// 从非流式响应里提取 reasoning item 并关联到后续 function_call
+function rememberDeepSeekReasoningFromOutput(output) {
+    if (!Array.isArray(output)) return;
+    let pendingReasoning = null;
+    for (const item of output) {
+        if (!item || typeof item !== 'object') continue;
+        if (item.type === 'reasoning' && Array.isArray(item.content)) {
+            pendingReasoning = item;
+        } else if (item.type === 'function_call' && item.call_id && pendingReasoning) {
+            deepseekReasoningByCallId.set(item.call_id, pendingReasoning);
+            if (deepseekReasoningByCallId.size > CONFIG.mapSizeLimit) {
+                const oldestKey = deepseekReasoningByCallId.keys().next().value;
+                deepseekReasoningByCallId.delete(oldestKey);
+            }
+        }
+    }
+}
+
+// 从流式 SSE 文本里提取 reasoning / function_call 并关联
+function rememberDeepSeekReasoningFromSSE(sseChunk) {
+    if (!sseChunk || typeof sseChunk !== 'string') return;
+    // 按 SSE 块切分，找 output_item.done 事件
+    const blocks = sseChunk.split('\n\n');
+    let pendingReasoning = null;
+    for (const block of blocks) {
+        const dataLine = block.split('\n').find(l => l.startsWith('data:'));
+        if (!dataLine) continue;
+        let evt;
+        try { evt = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
+        if (evt.type === 'response.output_item.done' && evt.item) {
+            if (evt.item.type === 'reasoning' && Array.isArray(evt.item.content)) {
+                pendingReasoning = evt.item;
+            } else if (evt.item.type === 'function_call' && evt.item.call_id && pendingReasoning) {
+                deepseekReasoningByCallId.set(evt.item.call_id, pendingReasoning);
+                if (deepseekReasoningByCallId.size > CONFIG.mapSizeLimit) {
+                    const oldestKey = deepseekReasoningByCallId.keys().next().value;
+                    deepseekReasoningByCallId.delete(oldestKey);
+                }
+            }
+        }
+    }
+}
+
+function translateResponsesRequestBody(reqBody, upstreamModel) {
+    const payload = reqBody ? { ...reqBody } : {};
+    payload.model = upstreamModel;
+
+    // 多轮工具调用：补齐缺失的 reasoning 回传
+    if (payload.input !== undefined) {
+        payload.input = injectMissingDeepSeekReasoning(payload.input);
+    }
+
+    if (Array.isArray(payload.tools)) {
+        const translated = [];
+        for (const t of payload.tools) {
+            const tt = translateDeepSeekTool(t);
+            if (tt) translated.push(tt);
+        }
+        if (translated.length > 0) {
+            payload.tools = translated;
+        } else {
+            delete payload.tools;
+        }
+    }
+
+    if (payload.tool_choice !== undefined) {
+        payload.tool_choice = translateDeepSeekToolChoice(payload.tool_choice);
+    }
+
+    return payload;
+}
+
 // ── Responses-to-Responses passthrough adapter ──
 registerProtocol('responses', {
     buildRequest(chatPayload, candidate, reqBody) {
-        // 原样透传请求体，仅替换 model 字段
-        const payload = reqBody ? { ...reqBody } : { model: candidate.model };
-        payload.model = candidate.model;
+        const payload = translateResponsesRequestBody(reqBody, candidate.model);
         return {
             headers: { 'Authorization': 'Bearer ' + (candidate.key || '') },
             body: JSON.stringify(payload)
         };
     },
     handleStream(upstreamRes, res, ctx) {
-        // 响应头已由 dispatchWithFailover 写入，直接透传 SSE 流
+        // 响应头已由 dispatchWithFailover 写入，直接透传 SSE 流。
+        // 旁路解析 SSE 提取 reasoning → function_call 关联，供下一轮注入。
+        // pipe 与 data 监听可共存：pipe 负责转发，data 监听负责旁路解析。
+        const { StringDecoder } = require('string_decoder');
         upstreamRes.pipe(res);
+        let sseBuffer = '';
+        const decoder = new StringDecoder('utf8');
+        upstreamRes.on('data', (chunk) => {
+            sseBuffer += decoder.write(chunk);
+            // 按完整块解析；保留尾部可能不完整的数据
+            const idx = sseBuffer.lastIndexOf('\n\n');
+            if (idx !== -1) {
+                const complete = sseBuffer.substring(0, idx);
+                rememberDeepSeekReasoningFromSSE(complete);
+                sseBuffer = sseBuffer.substring(idx + 2);
+            }
+        });
         upstreamRes.on('end', () => {
+            if (sseBuffer.trim()) rememberDeepSeekReasoningFromSSE(sseBuffer);
             logRequest('POST', ctx.parsedUrl.pathname, 200, Date.now() - ctx.start, ctx.routeModel, ctx.candidate.model);
             ctx.onFinish();
         });
@@ -1308,6 +1481,7 @@ registerProtocol('responses', {
         res.on('close', () => { upstreamRes.destroy(); });
     },
     convertNonStream(json, routeModel) {
+        rememberDeepSeekReasoningFromOutput(json && json.output);
         return json;
     }
 });
@@ -1810,6 +1984,13 @@ if (require.main === module) {
 
 module.exports = {
     detectProtocol,
+    translateDeepSeekTool,
+    translateDeepSeekToolChoice,
+    translateResponsesRequestBody,
+    injectMissingDeepSeekReasoning,
+    rememberDeepSeekReasoningFromOutput,
+    rememberDeepSeekReasoningFromSSE,
+    deepseekReasoningByCallId,
     buildAnthropicPayload,
     convertAnthropicToResponses,
     normalizeUsage,
