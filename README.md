@@ -105,8 +105,15 @@ configurations**, which together cover every way people use Codex:
 | Setup | When to use it | `base_url` in `config.toml` | Router runs? |
 |---|---|---|---|
 | **A. Third-party + Responses conversion** | You're using DeepSeek / OpenRouter / ModelScope / any non-OpenAI Chat-Completions provider | `http://127.0.0.1:<port>/v1` | ✅ Yes |
-| **B. Third-party, native Responses** | Provider already speaks Responses natively | `http://127.0.0.1:<port>/v1` | ⚪ Optional pass-through |
+| **B. Third-party, native Responses** | Provider already speaks Responses natively (any `/v1/responses` endpoint) | `http://127.0.0.1:<port>/v1` | ✅ Yes — verbatim pass-through |
 | **C. Official OpenAI** | You're using OpenAI directly | The provider's own `https://api.openai.com/v1` | ❌ No — read config directly |
+
+For **Setup B**, the router detects the upstream endpoint by URL
+suffix: if it ends with `/v1/responses`, requests are forwarded
+**verbatim** — only the `model` field is rewritten to the upstream's
+real model name; every other field (tools, reasoning, instructions,
+custom params) passes through untouched, and the upstream SSE stream
+(or JSON) is relayed back as-is. No translation, no data loss.
 
 **That's the entire surface area.** Three modes, mutually exclusive
 in any given moment, switchable with one click.
@@ -192,6 +199,13 @@ A: If it speaks OpenAI Chat Completions (most do), yes. The router
    - Tears down the upstream TCP when you stop generating (no silent
      token drain)
 
+**Q: My provider already speaks Responses natively. What happens?**
+A: Use **Setup B**. Set the upstream URL to the provider's
+   `/v1/responses` endpoint and the router becomes a thin verbatim
+   pass-through: it only rewrites the `model` name, forwards everything
+   else untouched, and relays the upstream stream/JSON back as-is. You
+   still get hot-swapping between accounts without restarting Codex.
+
 **Q: What if I just use official OpenAI?**
 A: Use **Setup C**. The menu bar app reads your existing
    `~/.codex/config.toml` and shows balance. No router, no Node,
@@ -255,7 +269,11 @@ Already shipped:
 - [x] **Anthropic Messages protocol support** — router now also translates
       Responses → Anthropic Messages for Claude-compatible endpoints
 - [x] **Protocol auto-detection** — router detects upstream protocol from
-      URL suffix (`/v1/messages` → Anthropic, `/v1/chat/completions` → Chat)
+      URL suffix (`/v1/messages` → Anthropic, `/v1/responses` → verbatim
+      pass-through, `/v1/chat/completions` → Chat)
+- [x] **Responses-to-Responses pass-through** — native `/v1/responses` upstreams
+      are relayed verbatim (only `model` is rewritten); streaming SSE and
+      non-streaming JSON both supported, with integration tests
 - [x] **Settings sidebar drag-and-drop** — reorder account cards intuitively
 - [x] **v0.0.3: Router refactoring & hardening**
   - Protocol adapter registry (`registerProtocol`) — add a protocol in one function call

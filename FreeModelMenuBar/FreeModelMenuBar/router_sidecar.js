@@ -1282,6 +1282,36 @@ registerProtocol('anthropic-messages', {
     }
 });
 
+// ── Responses-to-Responses passthrough adapter ──
+registerProtocol('responses', {
+    buildRequest(chatPayload, candidate, reqBody) {
+        // 原样透传请求体，仅替换 model 字段
+        const payload = reqBody ? { ...reqBody } : { model: candidate.model };
+        payload.model = candidate.model;
+        return {
+            headers: { 'Authorization': 'Bearer ' + (candidate.key || '') },
+            body: JSON.stringify(payload)
+        };
+    },
+    handleStream(upstreamRes, res, ctx) {
+        // 响应头已由 dispatchWithFailover 写入，直接透传 SSE 流
+        upstreamRes.pipe(res);
+        upstreamRes.on('end', () => {
+            logRequest('POST', ctx.parsedUrl.pathname, 200, Date.now() - ctx.start, ctx.routeModel, ctx.candidate.model);
+            ctx.onFinish();
+        });
+        upstreamRes.on('error', (err) => {
+            console.error('[Proxy] Passthrough stream error:', err.message);
+            logRequest('POST', ctx.parsedUrl.pathname, 502, Date.now() - ctx.start, ctx.routeModel, ctx.candidate.model, 'Passthrough stream error: ' + err.message);
+            ctx.onFinish();
+        });
+        res.on('close', () => { upstreamRes.destroy(); });
+    },
+    convertNonStream(json, routeModel) {
+        return json;
+    }
+});
+
 // ── dispatchWithFailover ──
 function dispatchWithFailover(candidates, candidateIndex, chatPayload, stream, res, req, parsedUrl, start, routeModel, onFinish, lastStatusCode = 502, lastErrorMsg = 'All upstream providers failed', lastUpstreamModel = '', protocol = 'chat', reqBody = null) {
     if (candidateIndex >= candidates.length) {
