@@ -93,8 +93,13 @@ base_url = "http://127.0.0.1:7842/v1"
 | 模式 | 适用场景 | `config.toml` 里的 `base_url` | 路由是否运行 |
 |---|---|---|---|
 | **A. 第三方 + Responses 转换** | 用 DeepSeek / OpenRouter / ModelScope / 任何只支持 Chat Completions 的服务商 | `http://127.0.0.1:<port>/v1` | ✅ 开启 |
-| **B. 第三方,原生 Responses** | 服务商本身已经原生支持 Responses | `http://127.0.0.1:<port>/v1` | ⚪ 可选透传 |
+| **B. 第三方,原生 Responses** | 服务商本身已经原生支持 Responses(任意 `/v1/responses` 端点) | `http://127.0.0.1:<port>/v1` | ✅ 开启 — 逐字直通 |
 | **C. 官方 OpenAI** | 直接用 OpenAI | 官方的 `https://api.openai.com/v1` | ❌ 不需要,直接读 config |
+
+对于 **模式 B**,路由会根据 URL 后缀识别上游端点:如果以 `/v1/responses`
+结尾,请求会**逐字直通**——只把 `model` 字段重写为上游真实模型名,其余
+字段(tools、reasoning、instructions、自定义参数)原样透传,上游的 SSE
+流(或 JSON)也原样转发回客户端。不翻译,不丢数据。
 
 **就这三种。** 任意时刻只可能处于其中一种,点一下就能切换。
 
@@ -164,6 +169,11 @@ A: 只要它支持 OpenAI Chat Completions(绝大多数都支持),就 OK。路�
    - 错误包装成 `event: response.failed` SSE
    - 你停止生成时立刻拆上游 TCP(防止 Token 偷偷跑掉)
 
+**Q:我的服务商已经原生支持 Responses,怎么办?**
+A: 用 **模式 B**。把上游 URL 填成服务商的 `/v1/responses` 端点,路由就变成一个
+   很薄的逐字透传层:只重写 `model` 名字,其余原样转发,上游的流/JSON 原样
+   返回。依然可以在不重启 Codex 的前提下热切换账号。
+
 **Q:我只用官方 OpenAI 呢?**
 A: 用**模式 C**。菜单栏 app 直接读你现有的 `~/.codex/config.toml`,展示余额。没有路由,没有 Node,没有额外进程。
 
@@ -220,7 +230,10 @@ FreeModelMenuBar/
 - [x] **Anthropic Messages 协议支持** — 路由新增 Responses → Anthropic Messages 翻译,
       兼容 Claude 类端点
 - [x] **协议自动检测** — 路由根据 URL 后缀自动识别上游协议
-      (`/v1/messages` → Anthropic, `/v1/chat/completions` → Chat)
+      (`/v1/messages` → Anthropic, `/v1/responses` → 逐字直通,
+      `/v1/chat/completions` → Chat)
+- [x] **Responses-to-Responses 直通** — 原生 `/v1/responses` 上游逐字转发
+      (仅重写 `model`);流式 SSE 与非流式 JSON 均支持,并带集成测试
 - [x] **设置页拖拽排序** — 账号卡片支持拖拽调整顺序
 - [x] **v0.0.3: 路由重构与加固**
   - 协议适配器注册制(`registerProtocol`) — 一行代码注册新协议

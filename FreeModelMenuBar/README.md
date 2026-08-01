@@ -16,7 +16,8 @@
 - **多协议自动转换**：在本地拉起轻量级中转服务（`http://127.0.0.1:{port}/v1`），自动将 Responses 协议请求转换为上游所需协议：
   - **Responses ➡️ Chat Completions**（OpenAI 兼容服务商，默认）
   - **Responses ➡️ Anthropic Messages**（Claude 兼容端点，自动识别）
-- **协议自动检测**：根据 URL 后缀（`/v1/messages` / `v1/chat/completions`）自动选择协议，无需手动配置。
+  - **Responses ➡️ Responses 直通**（上游原生支持 `/v1/responses` 时逐字透传，仅替换 model 字段，SSE 流与 JSON 均原样转发，无数据损失）
+- **协议自动检测**：根据 URL 后缀（`/v1/messages` → Anthropic、`/v1/responses` → 直通、`/v1/chat/completions` → Chat）自动选择协议，无需手动配置。
 - **智能角色映射（Developer ➡️ System）**：自动将最新协议中的 `developer` 角色智能映射为上游大模型所需的 `system` 角色，彻底杜绝上游解析器抛出 `unknown variant developer` 导致的 400 报错。
 - **连接自适应清理（防残留）**：实时监听 `res.on('close')` 与 `res.writableFinished`，一旦客户端主动取消生成（如在 Cursor 中停止生成），代理将立即销毁上游 TCP 请求，杜绝 Token 额度浪费与带宽占用。
 - **Responses 标准错误流集成**：在发生错误或上游请求失败时，自动将其包装为标准的 `event: response.failed` SSE 事件，使客户端能够优雅解码异常信息。
