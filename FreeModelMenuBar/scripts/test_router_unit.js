@@ -214,6 +214,40 @@ test('rememberDeepSeekReasoningFromSSE: parses output_item.done events', () => {
     assert.strictEqual(deepseekReasoningByCallId.get('call_5').id, 'r5');
 });
 
+test('rememberDeepSeekReasoningFromSSE: associates reasoning across separate chunks', () => {
+    deepseekReasoningByCallId.clear();
+    // 模拟 reasoning 与 function_call 的 output_item.done 落在不同 TCP chunk
+    const reasoningChunk = 'event: response.output_item.done\ndata: ' + JSON.stringify({
+        type: 'response.output_item.done',
+        item: { type: 'reasoning', id: 'r_chunk', content: [{ type: 'reasoning_text', text: 't' }], summary: [] }
+    }) + '\n\n';
+    const fcChunk = 'event: response.output_item.done\ndata: ' + JSON.stringify({
+        type: 'response.output_item.done',
+        item: { type: 'function_call', call_id: 'call_chunk', name: 'shell', arguments: '{}' }
+    }) + '\n\n';
+    rememberDeepSeekReasoningFromSSE(reasoningChunk);
+    rememberDeepSeekReasoningFromSSE(fcChunk);
+    assert.ok(deepseekReasoningByCallId.has('call_chunk'));
+    assert.strictEqual(deepseekReasoningByCallId.get('call_chunk').id, 'r_chunk');
+    deepseekReasoningByCallId.clear();
+});
+
+test('rememberDeepSeekReasoningFromSSE: clears snapshot after response.completed', () => {
+    deepseekReasoningByCallId.clear();
+    rememberDeepSeekReasoningFromSSE('event: response.output_item.done\ndata: ' + JSON.stringify({
+        type: 'response.output_item.done',
+        item: { type: 'reasoning', id: 'r_done', content: [{ type: 'reasoning_text', text: 't' }], summary: [] }
+    }) + '\n\n');
+    rememberDeepSeekReasoningFromSSE('event: response.completed\ndata: ' + JSON.stringify({ type: 'response.completed' }) + '\n\n');
+    // completed 之后到达的 function_call 不应关联到旧 reasoning
+    rememberDeepSeekReasoningFromSSE('event: response.output_item.done\ndata: ' + JSON.stringify({
+        type: 'response.output_item.done',
+        item: { type: 'function_call', call_id: 'call_late', name: 'shell', arguments: '{}' }
+    }) + '\n\n');
+    assert.ok(!deepseekReasoningByCallId.has('call_late'));
+    deepseekReasoningByCallId.clear();
+});
+
 test('translateResponsesRequestBody: injects reasoning into input for multi-turn', () => {
     deepseekReasoningByCallId.clear();
     const reasoning = { type: 'reasoning', id: 'r6', content: [{ type: 'reasoning_text', text: 'think' }], summary: [] };

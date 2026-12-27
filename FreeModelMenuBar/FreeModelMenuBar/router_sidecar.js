@@ -118,6 +118,10 @@ const toolResultByCallId = new Map();
 // 记录 "function_call.call_id → 完整 reasoning item"，当 Codex 回传 function_call
 // 但未附带 reasoning 时，自动注入。避免 400 "reasoning_text must be passed back"。
 const deepseekReasoningByCallId = new Map();
+// 最近一次在同一轮流式响应中见到的 reasoning item（模块级，跨 SSE chunk 保留）。
+// reasoning 与 function_call 的 output_item.done 可能落在不同 TCP chunk；
+// 若用函数局部变量，跨 chunk 后关联会丢失，导致下一轮无法注入 reasoning。
+let lastDeepSeekReasoningItem = null;
 
 const queue = [];
 let activeCount = 0;
@@ -1392,7 +1396,6 @@ function rememberDeepSeekReasoningFromSSE(sseChunk) {
     if (!sseChunk || typeof sseChunk !== 'string') return;
     // 按 SSE 块切分，找 output_item.done 事件
     const blocks = sseChunk.split('\n\n');
-    let pendingReasoning = null;
     for (const block of blocks) {
         const dataLine = block.split('\n').find(l => l.startsWith('data:'));
         if (!dataLine) continue;
@@ -1400,14 +1403,17 @@ function rememberDeepSeekReasoningFromSSE(sseChunk) {
         try { evt = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
         if (evt.type === 'response.output_item.done' && evt.item) {
             if (evt.item.type === 'reasoning' && Array.isArray(evt.item.content)) {
-                pendingReasoning = evt.item;
-            } else if (evt.item.type === 'function_call' && evt.item.call_id && pendingReasoning) {
-                deepseekReasoningByCallId.set(evt.item.call_id, pendingReasoning);
+                lastDeepSeekReasoningItem = evt.item;
+            } else if (evt.item.type === 'function_call' && evt.item.call_id && lastDeepSeekReasoningItem) {
+                deepseekReasoningByCallId.set(evt.item.call_id, lastDeepSeekReasoningItem);
                 if (deepseekReasoningByCallId.size > CONFIG.mapSizeLimit) {
                     const oldestKey = deepseekReasoningByCallId.keys().next().value;
                     deepseekReasoningByCallId.delete(oldestKey);
                 }
             }
+        } else if (evt.type === 'response.completed' || evt.type === 'response.incomplete' || evt.type === 'response.failed') {
+            // 一轮响应结束，清空 reasoning 快照，避免泄漏到下一轮
+            lastDeepSeekReasoningItem = null;
         }
     }
 }
@@ -1455,10 +1461,34 @@ registerProtocol('responses', {
         // 旁路解析 SSE 提取 reasoning → function_call 关联，供下一轮注入。
         // pipe 与 data 监听可共存：pipe 负责转发，data 监听负责旁路解析。
         const { StringDecoder } = require('string_decoder');
+        let streamEnded = false;
+
+        function writeFailedEvent(message, type = 'upstream_stream_error', code = '502') {
+            if (res.writableEnded || res.destroyed) return;
+            try {
+                res.write(`event: response.failed\ndata: ${JSON.stringify({
+                    type: 'response.failed',
+                    error: { message, type, code, param: null }
+                })}\n\n`);
+                res.end();
+            } catch (_) {}
+        }
+
+        const streamTimeout = setTimeout(() => {
+            if (streamEnded) return;
+            writeFailedEvent('Upstream stream inactivity timeout', 'upstream_stream_timeout', '502');
+            streamEnded = true;
+            console.error('[Proxy] Responses passthrough stream inactivity timeout');
+            logRequest('POST', ctx.parsedUrl.pathname, 502, Date.now() - ctx.start, ctx.routeModel, ctx.candidate.model, 'Passthrough stream inactivity timeout');
+            upstreamRes.destroy();
+            ctx.onFinish();
+        }, CONFIG.streamInactivityTimeoutMs);
+
         upstreamRes.pipe(res);
         let sseBuffer = '';
         const decoder = new StringDecoder('utf8');
         upstreamRes.on('data', (chunk) => {
+            streamTimeout.refresh();
             sseBuffer += decoder.write(chunk);
             // 按完整块解析；保留尾部可能不完整的数据
             const idx = sseBuffer.lastIndexOf('\n\n');
@@ -1469,16 +1499,27 @@ registerProtocol('responses', {
             }
         });
         upstreamRes.on('end', () => {
+            if (streamEnded) return;
+            streamEnded = true;
+            clearTimeout(streamTimeout);
             if (sseBuffer.trim()) rememberDeepSeekReasoningFromSSE(sseBuffer);
             logRequest('POST', ctx.parsedUrl.pathname, 200, Date.now() - ctx.start, ctx.routeModel, ctx.candidate.model);
             ctx.onFinish();
         });
         upstreamRes.on('error', (err) => {
+            if (streamEnded) return;
+            writeFailedEvent('Upstream stream error: ' + err.message, 'upstream_stream_error', '502');
+            streamEnded = true;
+            clearTimeout(streamTimeout);
             console.error('[Proxy] Passthrough stream error:', err.message);
             logRequest('POST', ctx.parsedUrl.pathname, 502, Date.now() - ctx.start, ctx.routeModel, ctx.candidate.model, 'Passthrough stream error: ' + err.message);
             ctx.onFinish();
         });
-        res.on('close', () => { upstreamRes.destroy(); });
+        res.on('close', () => {
+            streamEnded = true;
+            clearTimeout(streamTimeout);
+            upstreamRes.destroy();
+        });
     },
     convertNonStream(json, routeModel) {
         rememberDeepSeekReasoningFromOutput(json && json.output);
